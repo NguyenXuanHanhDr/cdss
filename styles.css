@@ -1,0 +1,390 @@
+/* ============================================================
+   Trợ Lý Lâm Sàng & Dược Lý Y Khoa (CDSS) — Stylesheet
+   Phát triển bởi Dr Xuân Hạnh
+   ============================================================ */
+
+:root {
+  --base-font-size: 17px;
+  --color-bg: #F8FAFC;
+  --color-primary: #0F4C81;
+  --color-primary-dark: #0A365C;
+  --color-teal: #0D9488;
+  --color-teal-dark: #0F766E;
+  --color-danger: #DC2626;
+  --color-danger-bg: #FEF2F2;
+  --color-warning: #D97706;
+  --color-warning-bg: #FFFBEB;
+}
+
+html {
+  font-size: var(--base-font-size);
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--color-bg);
+  color: #1E293B;
+  line-height: 1.65;
+}
+
+/* Large readable form inputs for senior & mobile clinicians */
+input, select, textarea {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+/* ==================== NAVIGATION TABS ==================== */
+.tab-nav-btn {
+  background-color: #F1F5F9;
+  color: #334155;
+  border-color: #E2E8F0;
+}
+
+.tab-nav-btn:hover {
+  background-color: #EBF4FA;
+  color: var(--color-primary);
+  border-color: #BFDBFE;
+}
+
+.tab-nav-btn.active {
+  background: linear-gradient(135deg, #0F4C81 0%, #0D6E8A 100%);
+  color: #FFFFFF;
+  border-color: #0F4C81;
+  box-shadow: 0 4px 12px rgba(15, 76, 129, 0.22);
+}
+
+/* Lookup Sub-tabs */
+.lookup-subtab-btn {
+  color: #475569;
+  background-color: transparent;
+}
+
+.lookup-subtab-btn:hover {
+  color: var(--color-primary);
+  background-color: #F1F5F9;
+}
+
+.lookup-subtab-btn.active {
+  background-color: #0F4C81;
+  color: #FFFFFF;
+  box-shadow: 0 2px 8px rgba(15, 76, 129, 0.2);
+}
+
+/* Special Population Filter Toggles (Tab 2) */
+.pop-filter-btn.active {
+  background-color: #DC2626;
+  color: #FFFFFF;
+  border-color: #B91C1C;
+  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.25);
+}
+
+.pop-filter-btn.active:hover {
+  background-color: #B91C1C;
+}
+
+/* ==================== CLINICAL MARKDOWN PROSE ==================== */
+.clinical-prose {
+  font-size: 1rem;
+  line-height: 1.72;
+  color: #1E293B;
+  word-wrap: break-word;
+}
+
+.clinical-prose h1 {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #0F4C81;
+  margin-top: 1.4rem;
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 2px solid #DBEAFE;
+}
+
+.clinical-prose h2 {
+  font-size: 1.18rem;
+  font-weight: 800;
+  color: #0F4C81;
+  margin-top: 1.5rem;
+  margin-bottom: 0.65rem;
+  padding: 0.5rem 0.85rem;
+  background-color: #EBF4FA;
+  border-left: 4px solid #0F4C81;
+  border-radius: 0 0.65rem 0.65rem 0;
+}
+
+.clinical-prose h2:first-child {
+  margin-top: 0;
+}
+
+.clinical-prose h3 {
+  font-size: 1.06rem;
+  font-weight: 700;
+  color: #0F766E;
+  margin-top: 1.15rem;
+  margin-bottom: 0.45rem;
+}
+
+.clinical-prose h4 {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #1E293B;
+  margin-top: 0.9rem;
+  margin-bottom: 0.35rem;
+}
+
+.clinical-prose p {
+  margin-bottom: 0.75rem;
+}
+
+.clinical-prose ul,
+.clinical-prose ol {
+  margin-bottom: 0.85rem;
+  padding-left: 1.45rem;
+}
+
+.clinical-prose ul {
+  list-style-type: disc;
+}
+
+.clinical-prose ol {
+  list-style-type: decimal;
+}
+
+.clinical-prose li {
+  margin-bottom: 0.4rem;
+}
+
+.clinical-prose li > strong:first-child {
+  color: #0F4C81;
+}
+
+.clinical-prose strong {
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.clinical-prose hr {
+  border: none;
+  border-top: 1px solid #E2E8F0;
+  margin: 1.25rem 0;
+}
+
+.clinical-prose blockquote {
+  margin: 1rem 0;
+  padding: 0.9rem 1.1rem;
+  background-color: #F0FDFA;
+  border-left: 4px solid #0D9488;
+  border-radius: 0 0.75rem 0.75rem 0;
+  color: #134E4A;
+}
+
+.clinical-prose blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+/* Red Flag Emergency Callout (injected via post-processing) */
+.clinical-prose .red-flag-section {
+  background-color: #FEF2F2;
+  border: 2px solid #DC2626;
+  border-left-width: 6px;
+  border-radius: 0.85rem;
+  padding: 1rem 1.2rem;
+  margin-bottom: 1.25rem;
+  color: #7F1D1D;
+}
+
+.clinical-prose .red-flag-section h2,
+.clinical-prose .red-flag-section h3 {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin-top: 0;
+  margin-bottom: 0.5rem;
+  color: #B91C1C;
+}
+
+.clinical-prose .red-flag-section strong,
+.clinical-prose .red-flag-section li > strong:first-child {
+  color: #991B1B;
+}
+
+/* Special Population Highlighted Alert (Tab 2) */
+.clinical-prose .pop-alert-section {
+  background-color: #FFFBEB;
+  border: 2px solid #D97706;
+  border-left-width: 6px;
+  border-radius: 0.85rem;
+  padding: 1rem 1.2rem;
+  margin: 1rem 0;
+  color: #78350F;
+}
+
+.clinical-prose .pop-alert-section h2,
+.clinical-prose .pop-alert-section h3 {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin-top: 0;
+  margin-bottom: 0.5rem;
+  color: #B45309;
+}
+
+.clinical-prose .pop-alert-section strong {
+  color: #92400E;
+}
+
+/* Highlight mark for matched special population keywords */
+.pop-keyword-highlight {
+  background-color: #FEF08A;
+  color: #7C2D12;
+  font-weight: 800;
+  padding: 0.08rem 0.3rem;
+  border-radius: 0.3rem;
+  border-bottom: 2px solid #DC2626;
+}
+
+/* Tables inside Markdown */
+.clinical-prose .table-scroll-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 1rem 0;
+  border-radius: 0.75rem;
+  border: 1px solid #CBD5E1;
+}
+
+.clinical-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.94rem;
+}
+
+.clinical-prose thead th {
+  background-color: #0F4C81;
+  color: #FFFFFF;
+  font-weight: 700;
+  text-align: left;
+  padding: 0.7rem 0.85rem;
+  border-bottom: 2px solid #0A365C;
+}
+
+.clinical-prose tbody td {
+  padding: 0.65rem 0.85rem;
+  border-bottom: 1px solid #E2E8F0;
+  vertical-align: top;
+}
+
+.clinical-prose tbody tr:nth-child(even) {
+  background-color: #F8FAFC;
+}
+
+.clinical-prose tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.clinical-prose code {
+  background-color: #F1F5F9;
+  color: #0F4C81;
+  padding: 0.12rem 0.35rem;
+  border-radius: 0.3rem;
+  font-size: 0.9em;
+}
+
+/* ==================== SPINNER & TOAST ==================== */
+.medical-spinner {
+  width: 52px;
+  height: 52px;
+  border: 5px solid #E2E8F0;
+  border-top-color: #0F4C81;
+  border-right-color: #0D9488;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.toast-item {
+  pointer-events: auto;
+  animation: toastSlideIn 0.25s ease-out;
+}
+
+@keyframes toastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ==================== PRINT STYLES (A4 CLEAN REPORT) ==================== */
+@page {
+  size: A4;
+  margin: 14mm;
+}
+
+@media print {
+  html {
+    font-size: 13px !important;
+  }
+
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  main {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  /* Show only the active print container */
+  body.printing-consult #panel-lookup,
+  body.printing-consult #panel-calc {
+    display: none !important;
+  }
+
+  body.printing-lookup #panel-consult,
+  body.printing-lookup #panel-calc {
+    display: none !important;
+  }
+
+  #case-result-wrapper,
+  #lookup-result-wrapper {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    min-height: auto !important;
+    width: 100% !important;
+    display: block !important;
+  }
+
+  .print-only-header,
+  .print-only-footer {
+    display: block !important;
+  }
+
+  .clinical-prose h2,
+  .clinical-prose .red-flag-section,
+  .clinical-prose .pop-alert-section,
+  .clinical-prose table,
+  .clinical-prose tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .clinical-prose .table-scroll-wrap {
+    overflow: visible !important;
+  }
+}

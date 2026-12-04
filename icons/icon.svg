@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F4C81"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="180" fill="rgba(255,255,255,0.12)"/>
+  <!-- Medical Cross -->
+  <rect x="218" y="128" width="76" height="256" rx="18" fill="#FFFFFF"/>
+  <rect x="128" y="218" width="256" height="76" rx="18" fill="#FFFFFF"/>
+  <!-- Subtle ECG pulse accent -->
+  <path d="M120 388 L195 388 L220 342 L252 424 L286 356 L312 388 L392 388" fill="none" stroke="#99F6E4" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

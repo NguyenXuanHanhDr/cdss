@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0F4C81" />
+  <meta name="description" content="Trợ Lý Lâm Sàng & Dược Lý Y Khoa (CDSS) — Hỗ trợ biện luận chẩn đoán đa chuyên khoa, tra cứu dược thư và công cụ tính toán lâm sàng." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Trợ Lý CDSS" />
+
+  <title>Trợ Lý Lâm Sàng &amp; Dược Lý Y Khoa (CDSS)</title>
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+
+  <!-- Google Fonts: Be Vietnam Pro (tối ưu hiển thị tiếng Việt y khoa) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            medical: {
+              bg: '#F8FAFC',
+              primary: '#0F4C81',
+              primaryDark: '#0A365C',
+              teal: '#0D9488',
+              tealDark: '#0F766E',
+              light: '#EBF4FA'
+            }
+          },
+          fontFamily: {
+            sans: ['"Be Vietnam Pro"', 'system-ui', '-apple-system', '"Segoe UI"', 'Roboto', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Marked.js & DOMPurify cho hiển thị Markdown/Bảng biểu an toàn -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="bg-[#F8FAFC] text-slate-800 min-h-screen flex flex-col antialiased selection:bg-[#0D9488]/20 selection:text-[#0F4C81]">
+
+  <!-- ==================== HEADER ==================== -->
+  <header class="no-print sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <!-- Top Row -->
+      <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+        <!-- Brand -->
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-[#0F4C81] to-[#0D9488] flex items-center justify-center shadow-sm shrink-0" aria-hidden="true">
+            <svg class="w-7 h-7 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 5v14M5 12h14"/>
+              <path d="M3 19h4l2-4 3 6 2-4 2 2h5" stroke="#99F6E4" stroke-width="1.8"/>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-lg sm:text-xl font-bold text-[#0F4C81] leading-tight truncate">
+              Trợ Lý Lâm Sàng &amp; Dược Lý Y Khoa <span class="text-[#0D9488]">(CDSS)</span>
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-500 truncate">
+              Hỗ trợ biện luận chẩn đoán, phác đồ điều trị &amp; tính toán y khoa
+            </p>
+          </div>
+        </div>
+
+        <!-- Header Actions -->
+        <div class="flex items-center gap-2 sm:gap-2.5 ml-auto">
+          <!-- Font Size Controls -->
+          <div class="hidden sm:flex items-center bg-slate-100 rounded-lg p-1 border border-slate-200" title="Điều chỉnh cỡ chữ">
+            <button id="btn-font-dec" type="button" class="px-2.5 py-1 text-sm font-semibold text-slate-700 hover:bg-white hover:text-[#0F4C81] rounded-md transition" aria-label="Giảm cỡ chữ">A-</button>
+            <button id="btn-font-reset" type="button" class="px-2 py-1 text-xs font-medium text-slate-500 hover:bg-white rounded-md transition" aria-label="Cỡ chữ mặc định">100%</button>
+            <button id="btn-font-inc" type="button" class="px-2.5 py-1 text-sm font-bold text-slate-700 hover:bg-white hover:text-[#0F4C81] rounded-md transition" aria-label="Tăng cỡ chữ">A+</button>
+          </div>
+
+          <!-- PWA Install Button (hidden until installable) -->
+          <button id="btn-install-pwa" type="button" class="hidden items-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#0D9488]/10 text-[#0F766E] hover:bg-[#0D9488]/20 font-semibold text-sm border border-[#0D9488]/30 transition">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span class="hidden md:inline">Cài đặt App</span>
+          </button>
+
+          <!-- API Key Settings Button -->
+          <button id="btn-open-settings" type="button" class="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl bg-[#0F4C81] hover:bg-[#0A365C] text-white font-semibold text-sm sm:text-base shadow-sm transition focus:outline-none focus:ring-2 focus:ring-[#0F4C81] focus:ring-offset-2">
+            <span id="api-status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-amber-400/30 shrink-0"></span>
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>
+            </svg>
+            <span>Cài đặt API Key</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Main 3-Tab Navigation -->
+      <nav class="grid grid-cols-3 gap-1.5 sm:gap-3 pb-3 pt-1" role="tablist" aria-label="Chức năng chính">
+        <button id="tab-btn-consult" data-tab="consult" role="tab" aria-selected="true" type="button"
+          class="tab-nav-btn active flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-2 sm:px-4 py-2.5 sm:py-3 rounded-xl font-semibold text-xs sm:text-base transition border text-center leading-tight">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/>
+            <path d="M8 15v1a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6v-4"/>
+            <circle cx="20" cy="10" r="2"/>
+          </svg>
+          <span class="sm:hidden">Hội chẩn</span>
+          <span class="hidden sm:inline">Hội chẩn Ca bệnh</span>
+        </button>
+
+        <button id="tab-btn-lookup" data-tab="lookup" role="tab" aria-selected="false" type="button"
+          class="tab-nav-btn flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-2 sm:px-4 py-2.5 sm:py-3 rounded-xl font-semibold text-xs sm:text-base transition border text-center leading-tight">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.5 20.5L19 12a4.95 4.95 0 1 0-7-7L3.5 13.5a4.95 4.95 0 1 0 7 7Z"/>
+            <line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/>
+          </svg>
+          <span class="sm:hidden">Thuốc &amp; Bệnh</span>
+          <span class="hidden sm:inline">Tra cứu Thuốc &amp; Bệnh</span>
+        </button>
+
+        <button id="tab-btn-calc" data-tab="calc" role="tab" aria-selected="false" type="button"
+          class="tab-nav-btn flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-2 sm:px-4 py-2.5 sm:py-3 rounded-xl font-semibold text-xs sm:text-base transition border text-center leading-tight">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="2" width="16" height="20" rx="2"/>
+            <line x1="8" y1="6" x2="16" y2="6"/>
+            <line x1="8" y1="10" x2="8.01" y2="10"/>
+            <line x1="12" y1="10" x2="12.01" y2="10"/>
+            <line x1="16" y1="10" x2="16.01" y2="10"/>
+            <line x1="8" y1="14" x2="8.01" y2="14"/>
+            <line x1="12" y1="14" x2="12.01" y2="14"/>
+            <line x1="16" y1="14" x2="16.01" y2="14"/>
+            <line x1="8" y1="18" x2="8.01" y2="18"/>
+            <line x1="12" y1="18" x2="16" y2="18"/>
+          </svg>
+          <span class="sm:hidden">Tính toán</span>
+          <span class="hidden sm:inline">Tính toán Lâm sàng</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- ==================== TAB 1: HỘI CHẨN CA BỆNH ==================== -->
+    <section id="panel-consult" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-consult">
+      <!-- Top Sub-bar (Demo cases + Saved History) -->
+      <div class="no-print mb-5 flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-sm font-bold text-[#0F4C81] uppercase tracking-wide mr-1">Ca bệnh mẫu:</span>
+          <button type="button" data-demo="1" class="btn-demo px-3.5 py-2 rounded-xl text-sm font-semibold bg-[#EBF4FA] text-[#0F4C81] hover:bg-[#0F4C81] hover:text-white border border-[#0F4C81]/20 transition">
+            Mẫu 1: Tim mạch - Hô hấp
+          </button>
+          <button type="button" data-demo="2" class="btn-demo px-3.5 py-2 rounded-xl text-sm font-semibold bg-teal-50 text-[#0F766E] hover:bg-[#0D9488] hover:text-white border border-[#0D9488]/25 transition">
+            Mẫu 2: Chỉ X-quang phổi
+          </button>
+          <button type="button" data-demo="3" class="btn-demo px-3.5 py-2 rounded-xl text-sm font-semibold bg-teal-50 text-[#0F766E] hover:bg-[#0D9488] hover:text-white border border-[#0D9488]/25 transition">
+            Mẫu 3: Chỉ Siêu âm gan
+          </button>
+        </div>
+
+        <button id="btn-open-history" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-sm border border-slate-200 transition">
+          <svg class="w-4 h-4 text-[#0F4C81]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>Lịch sử ca bệnh</span>
+          <span id="history-count-badge" class="px-2 py-0.5 text-xs font-bold rounded-full bg-[#0F4C81] text-white">0</span>
+        </button>
+      </div>
+
+      <!-- 2-Column Layout -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- LEFT COLUMN: Smart Input Form -->
+        <div class="no-print lg:col-span-5 bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-6">
+          <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+            <h2 class="text-lg font-bold text-[#0F4C81] flex items-center gap-2">
+              <span class="w-2.5 h-6 rounded-full bg-[#0D9488] inline-block"></span>
+              Thông tin Ca bệnh
+            </h2>
+            <button id="btn-clear-case" type="button" class="text-sm font-semibold text-slate-500 hover:text-red-600 px-2.5 py-1 rounded-lg hover:bg-red-50 transition">
+              Xóa trắng
+            </button>
+          </div>
+
+          <form id="consult-form" class="space-y-5">
+            <!-- Group 1: Hành chính & Cơ địa -->
+            <div class="bg-slate-50/80 border border-slate-200/80 rounded-xl p-4 space-y-3.5">
+              <h3 class="text-sm font-bold text-slate-700 uppercase tracking-wide">1. Hành chính &amp; Cơ địa</h3>
+              <div class="grid grid-cols-3 gap-3">
+                <div>
+                  <label for="pt-age" class="block text-sm font-semibold text-slate-700 mb-1">Tuổi</label>
+                  <input id="pt-age" type="number" min="0" max="130" placeholder="VD: 68"
+                    class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/20 outline-none transition" />
+                </div>
+                <div>
+                  <label for="pt-gender" class="block text-sm font-semibold text-slate-700 mb-1">Giới tính</label>
+                  <select id="pt-gender"
+                    class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/20 outline-none transition">
+                    <option value="">Chưa rõ</option>
+                    <option value="Nam">Nam</option>
+                    <option value="Nữ">Nữ</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="pt-weight" class="block text-sm font-semibold text-slate-700 mb-1">Cân nặng (kg)</label>
+                  <input id="pt-weight" type="number" min="1" max="300" step="0.5" placeholder="VD: 65"
+                    class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/20 outline-none transition" />
+                </div>
+              </div>
+
+              <div>
+                <label for="pt-history" class="block text-sm font-semibold text-slate-700 mb-1">Tiền sử bệnh nền</label>
+                <input id="pt-history" type="text" placeholder="VD: Tăng huyết áp 10 năm, ĐTĐ typ 2, Suy thận mạn..."
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/20 outline-none transition" />
+              </div>
+
+              <div>
+                <label for="pt-allergy" class="block text-sm font-semibold text-slate-700 mb-1">Tiền sử dị ứng thuốc</label>
+                <input id="pt-allergy" type="text" placeholder="VD: Dị ứng Penicillin, NSAIDs (để trống nếu không rõ)"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-amber-600 focus:ring-2 focus:ring-amber-500/20 outline-none transition" />
+              </div>
+            </div>
+
+            <!-- Group 2: Triệu chứng Lâm sàng -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="pt-symptoms" class="block text-sm font-bold text-slate-800">
+                  2. Triệu chứng Lâm sàng <span class="font-normal text-slate-500">(Cơ năng &amp; Thực thể)</span>
+                </label>
+                <span class="text-xs text-slate-500">Có thể bỏ trống</span>
+              </div>
+              <textarea id="pt-symptoms" rows="4"
+                placeholder="Nhập lý do vào viện, triệu chứng cơ năng, dấu hiệu sinh tồn, khám thực thể... (Bỏ trống nếu bạn chỉ có kết quả xét nghiệm/hình ảnh để kích hoạt Phễu Biện luận Ngược 3 Tầng)"
+                class="w-full px-3.5 py-3 rounded-xl border border-slate-300 bg-white focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/20 outline-none transition resize-y"></textarea>
+            </div>
+
+            <!-- Group 3: Cận lâm sàng -->
+            <div>
+              <label for="pt-paraclinical" class="block text-sm font-bold text-slate-800 mb-1.5">
+                3. Cận lâm sàng &amp; Chẩn đoán hình ảnh
+              </label>
+              <textarea id="pt-paraclinical" rows="4"
+                placeholder="Nhập kết quả xét nghiệm máu, sinh hóa, khí máu, X-quang, Siêu âm, CT-Scan, MRI, Điện tâm đồ..."
+                class="w-full px-3.5 py-3 rounded-xl border border-slate-300 bg-white focus:border-[#0D9488] focus:ring-2 focus:ring-[#0D9488]/20 outline-none transition resize-y"></textarea>
+            </div>
+
+            <!-- Live Mode Indicator -->
+            <div id="mode-indicator" class="rounded-xl px-4 py-3 text-sm font-medium bg-slate-100 text-slate-600 border border-slate-200 flex items-start gap-2.5">
+              <svg class="w-5 h-5 shrink-0 mt-0.5 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+              <span>Nhập triệu chứng lâm sàng và/hoặc kết quả cận lâm sàng để hệ thống tự động chọn chế độ biện luận phù hợp.</span>
+            </div>
+
+            <!-- Submit Button -->
+            <button id="btn-submit-consult" type="submit"
+              class="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-[#0F4C81] to-[#0D9488] hover:from-[#0A365C] hover:to-[#0F766E] text-white font-bold text-base sm:text-lg shadow-md hover:shadow-lg transition flex items-center justify-center gap-2.5 disabled:opacity-60 disabled:cursor-not-allowed">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
+              <span>Phân tích &amp; Biện luận Lâm sàng</span>
+            </button>
+          </form>
+        </div>
+
+        <!-- RIGHT COLUMN: Clinical Reasoning & Protocol Result -->
+        <div id="case-result-wrapper" class="lg:col-span-7 bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-7 min-h-[540px] flex flex-col">
+          <!-- Print-only Header -->
+          <div class="print-only-header hidden">
+            <div class="flex justify-between items-start border-b-2 border-[#0F4C81] pb-3 mb-4">
+              <div>
+                <h1 class="text-xl font-bold text-[#0F4C81]">PHIẾU HỘI CHẨN &amp; HỖ TRỢ QUYẾT ĐỊNH LÂM SÀNG (CDSS)</h1>
+                <p class="text-sm text-slate-600">Hệ thống Hỗ trợ Quyết định Lâm sàng (CDSS) — Phát triển bởi Dr Xuân Hạnh</p>
+              </div>
+              <div class="text-right text-xs text-slate-600">
+                <div id="print-timestamp"></div>
+                <div id="print-mode-label" class="font-semibold text-[#0F4C81] mt-0.5"></div>
+              </div>
+            </div>
+            <div id="print-patient-summary" class="mb-4 p-3 rounded-lg bg-slate-50 border border-slate-300 text-sm"></div>
+          </div>
+
+          <!-- Result Toolbar (hidden until result exists) -->
+          <div id="consult-result-toolbar" class="no-print hidden flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-200">
+            <div class="flex items-center gap-2">
+              <span id="consult-mode-pill" class="px-3 py-1 rounded-full text-xs sm:text-sm font-bold bg-[#EBF4FA] text-[#0F4C81]"></span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-save-case" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-[#0F766E] font-semibold text-sm border border-teal-200 transition">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                <span>Lưu ca bệnh</span>
+              </button>
+              <button id="btn-copy-case" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm border border-slate-200 transition">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                <span>Sao chép phiếu</span>
+              </button>
+              <button id="btn-print-case" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F4C81] hover:bg-[#0A365C] text-white font-semibold text-sm transition">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                <span>In / Xuất PDF</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Empty State -->
+          <div id="consult-empty-state" class="no-print flex-1 flex flex-col items-center justify-center text-center py-10 px-4">
+            <div class="w-16 h-16 rounded-2xl bg-[#EBF4FA] text-[#0F4C81] flex items-center justify-center mb-4">
+              <svg class="w-9 h-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+                <line x1="12" y1="18" x2="12" y2="12"/>
+                <line x1="9" y1="15" x2="15" y2="15"/>
+              </svg>
+            </div>
+            <h3 class="text-xl font-bold text-[#0F4C81] mb-2">Sẵn sàng Hội chẩn Lâm sàng</h3>
+            <p class="text-slate-600 max-w-lg mb-6">
+              Nhập dữ liệu bệnh nhân ở khung bên trái hoặc chọn nhanh một <strong>Ca bệnh mẫu</strong> phía trên để trải nghiệm 2 chế độ biện luận chuyên sâu:
+            </p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-left w-full max-w-xl">
+              <div class="p-4 rounded-xl bg-[#EBF4FA]/70 border border-[#0F4C81]/15">
+                <div class="font-bold text-[#0F4C81] text-sm mb-1">Chế độ A: Biện luận Toàn diện</div>
+                <p class="text-sm text-slate-600">Khi có triệu chứng lâm sàng: Cảnh báo đỏ (Red Flags), Chẩn đoán sơ bộ/phân biệt &amp; Phác đồ 3 trụ cột (Thuốc – Dinh dưỡng – Phục hồi).</p>
+              </div>
+              <div class="p-4 rounded-xl bg-teal-50/80 border border-[#0D9488]/20">
+                <div class="font-bold text-[#0F766E] text-sm mb-1">Chế độ B: Phễu Ngược 3 Tầng</div>
+                <p class="text-sm text-slate-600">Khi chỉ có X-quang, Siêu âm, Xét nghiệm: Phân nhóm nguyên nhân, gợi ý câu hỏi khám &amp; tương tác 2 bước để chốt chẩn đoán.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Loading State -->
+          <div id="consult-loading-state" class="no-print hidden flex-1 flex-col items-center justify-center text-center py-14">
+            <div class="medical-spinner mb-4"></div>
+            <h3 id="consult-loading-title" class="text-lg font-bold text-[#0F4C81]">Đang biện luận lâm sàng...</h3>
+            <p class="text-slate-500 text-sm mt-1">Hệ thống đang đối chiếu triệu chứng, cận lâm sàng và khuyến cáo điều trị.</p>
+          </div>
+
+          <!-- Error Box -->
+          <div id="consult-error-box" class="no-print hidden rounded-xl bg-red-50 border-2 border-red-200 p-5 text-red-900">
+            <div class="flex items-start gap-3">
+              <svg class="w-6 h-6 text-red-600 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+              <div class="flex-1">
+                <h4 class="font-bold text-base mb-1">Không thể thực hiện phân tích</h4>
+                <p id="consult-error-msg" class="text-sm leading-relaxed"></p>
+                <button type="button" class="btn-open-settings-inline mt-3 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-semibold transition">
+                  Mở Cài đặt API Key
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Rendered Markdown Result -->
+          <article id="consult-result-content" class="clinical-prose hidden"></article>
+
+          <!-- Mode B 2-Step Interactive Follow-up Box -->
+          <div id="mode-b-followup-box" class="no-print hidden mt-6 p-5 rounded-2xl bg-gradient-to-br from-teal-50 to-sky-50 border-2 border-[#0D9488]/40 shadow-sm">
+            <div class="flex items-center gap-2 mb-2">
+              <span class="px-2.5 py-0.5 rounded-full bg-[#0D9488] text-white text-xs font-bold uppercase">Tương tác Bước 2</span>
+              <h3 class="text-base sm:text-lg font-bold text-[#0F4C81]">Bổ sung triệu chứng vừa khai thác được</h3>
+            </div>
+            <p class="text-sm text-slate-600 mb-3">
+              Nhập thêm thông tin bệnh sử, khám lâm sàng hoặc xét nghiệm bổ sung dựa trên gợi ý ở <strong>Tầng 2</strong> để hệ thống tổng hợp dữ liệu cũ + mới và chốt lại chẩn đoán &amp; phác đồ sát thực tế nhất.
+            </p>
+            <textarea id="followup-symptoms" rows="3"
+              placeholder="VD: Bệnh nhân sốt nhẹ 37.8°C về chiều 3 tuần nay, ho khan, sụt 4kg, khám rì rào phế nang giảm đáy phổi phải, gõ đục..."
+              class="w-full px-3.5 py-3 rounded-xl border border-[#0D9488]/40 bg-white focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0D9488]/25 outline-none transition mb-3"></textarea>
+            <button id="btn-update-diagnosis" type="button"
+              class="w-full sm:w-auto px-6 py-3 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold text-base shadow-sm transition inline-flex items-center justify-center gap-2">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              <span>Cập nhật lại chẩn đoán</span>
+            </button>
+          </div>
+
+          <!-- Print-only Footer -->
+          <div class="print-only-footer hidden mt-6 pt-3 border-t border-slate-300 text-xs text-slate-600">
+            <p class="font-semibold">Hệ thống Hỗ trợ Quyết định Lâm sàng (CDSS) — Phát triển bởi Dr Xuân Hạnh</p>
+            <p class="italic mt-0.5">Công cụ hỗ trợ tham khảo chuyên môn dành cho nhân viên y tế. Quyết định lâm sàng cuối cùng thuộc về bác sĩ điều trị trực tiếp trên người bệnh.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: TRA CỨU NHANH THUỐC & BỆNH ==================== -->
+    <section id="panel-lookup" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-lookup">
+      <!-- Sub-mode Switcher -->
+      <div class="no-print mb-6 flex justify-center">
+        <div class="inline-grid grid-cols-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm w-full max-w-xl">
+          <button id="subtab-btn-drug" data-subtab="drug" type="button"
+            class="lookup-subtab-btn active py-3 px-4 rounded-xl font-bold text-sm sm:text-base transition flex items-center justify-center gap-2">
+            <span>💊 Tra cứu Thuốc (Dược thư)</span>
+          </button>
+          <button id="subtab-btn-disease" data-subtab="disease" type="button"
+            class="lookup-subtab-btn py-3 px-4 rounded-xl font-bold text-sm sm:text-base transition flex items-center justify-center gap-2">
+            <span>🩺 Tra cứu Bệnh lý đơn lẻ</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- LEFT COLUMN: Search & Filters -->
+        <div class="no-print lg:col-span-5 space-y-5">
+          <!-- Drug Search Card -->
+          <div id="lookup-drug-form-card" class="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-6">
+            <h2 class="text-lg font-bold text-[#0F4C81] mb-1">Tra cứu Thuốc chuẩn Dược thư</h2>
+            <p class="text-sm text-slate-500 mb-4">Nhập tên hoạt chất gốc (INN) hoặc tên biệt dược phổ biến tại Việt Nam.</p>
+
+            <form id="drug-lookup-form" class="space-y-4">
+              <div>
+                <label for="drug-query" class="block text-sm font-bold text-slate-700 mb-1.5">Tên thuốc / Hoạt chất</label>
+                <input id="drug-query" type="text" required
+                  placeholder="VD: Metformin, Augmentin, Amlodipine, Furosemide..."
+                  class="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/20 outline-none text-base transition" />
+              </div>
+
+              <!-- Quick Drug Chips -->
+              <div>
+                <span class="block text-xs font-semibold text-slate-500 uppercase mb-2">Tra cứu nhanh:</span>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" data-drug="Metformin" class="drug-chip px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-[#EBF4FA] hover:text-[#0F4C81] text-sm font-medium transition">Metformin</button>
+                  <button type="button" data-drug="Augmentin (Amoxicillin/Clavulanate)" class="drug-chip px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-[#EBF4FA] hover:text-[#0F4C81] text-sm font-medium transition">Augmentin</button>
+                  <button type="button" data-drug="Amlodipine" class="drug-chip px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-[#EBF4FA] hover:text-[#0F4C81] text-sm font-medium transition">Amlodipine</button>
+                  <button type="button" data-drug="Furosemide" class="drug-chip px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-[#EBF4FA] hover:text-[#0F4C81] text-sm font-medium transition">Furosemide</button>
+                  <button type="button" data-drug="Atorvastatin" class="drug-chip px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-[#EBF4FA] hover:text-[#0F4C81] text-sm font-medium transition">Atorvastatin</button>
+                  <button type="button" data-drug="Rivaroxaban (Xarelto)" class="drug-chip px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-[#EBF4FA] hover:text-[#0F4C81] text-sm font-medium transition">Rivaroxaban</button>
+                </div>
+              </div>
+
+              <!-- 3 Special Population Alert Filters -->
+              <div class="p-4 rounded-xl bg-amber-50/70 border border-amber-200">
+                <div class="text-sm font-bold text-amber-900 mb-2 flex items-center gap-1.5">
+                  <svg class="w-4 h-4 text-amber-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                  <span>Lọc cảnh báo đối tượng đặc biệt:</span>
+                </div>
+                <p class="text-xs text-amber-800/90 mb-3">Bật nút tương ứng để tự động tô đậm cảnh báo &amp; hiệu chỉnh liều.</p>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" id="filter-elderly" data-filter="elderly" aria-pressed="false"
+                    class="pop-filter-btn px-3.5 py-2.5 rounded-xl text-sm font-semibold border border-amber-300 bg-white text-slate-700 hover:bg-amber-100 transition">
+                    👴 Người cao tuổi (&gt;65t)
+                  </button>
+                  <button type="button" id="filter-renal" data-filter="renal" aria-pressed="false"
+                    class="pop-filter-btn px-3.5 py-2.5 rounded-xl text-sm font-semibold border border-amber-300 bg-white text-slate-700 hover:bg-amber-100 transition">
+                    🫘 Suy thận
+                  </button>
+                  <button type="button" id="filter-hepatic" data-filter="hepatic" aria-pressed="false"
+                    class="pop-filter-btn px-3.5 py-2.5 rounded-xl text-sm font-semibold border border-amber-300 bg-white text-slate-700 hover:bg-amber-100 transition">
+                    🫁 Suy gan
+                  </button>
+                </div>
+              </div>
+
+              <button id="btn-submit-drug" type="submit"
+                class="w-full py-3.5 px-6 rounded-xl bg-[#0F4C81] hover:bg-[#0A365C] text-white font-bold text-base shadow-sm transition flex items-center justify-center gap-2">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <span>Tra cứu thông tin thuốc</span>
+              </button>
+            </form>
+          </div>
+
+          <!-- Disease Search Card -->
+          <div id="lookup-disease-form-card" class="hidden bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-6">
+            <h2 class="text-lg font-bold text-[#0F4C81] mb-1">Tra cứu Bệnh lý đơn lẻ</h2>
+            <p class="text-sm text-slate-500 mb-4">Tóm tắt tiêu chuẩn chẩn đoán &amp; phác đồ điều trị cập nhật (Bộ Y tế VN, WHO, ESC, ADA, GOLD...).</p>
+
+            <form id="disease-lookup-form" class="space-y-4">
+              <div>
+                <label for="disease-query" class="block text-sm font-bold text-slate-700 mb-1.5">Tên bệnh lý / Hội chứng</label>
+                <input id="disease-query" type="text" required
+                  placeholder="VD: Suy tim phân suất tống máu giảm, Viêm phổi cộng đồng..."
+                  class="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white focus:border-[#0D9488] focus:ring-2 focus:ring-[#0D9488]/20 outline-none text-base transition" />
+              </div>
+
+              <div>
+                <span class="block text-xs font-semibold text-slate-500 uppercase mb-2">Gợi ý thường gặp:</span>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" data-disease="Suy tim phân suất tống máu giảm (HFrEF)" class="disease-chip px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-teal-50 hover:text-[#0F766E] text-sm font-medium transition">Suy tim (HFrEF)</button>
+                  <button type="button" data-disease="Viêm phổi mắc phải cộng đồng (CAP)" class="disease-chip px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-teal-50 hover:text-[#0F766E] text-sm font-medium transition">Viêm phổi cộng đồng</button>
+                  <button type="button" data-disease="Đái tháo đường typ 2" class="disease-chip px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-teal-50 hover:text-[#0F766E] text-sm font-medium transition">Đái tháo đường typ 2</button>
+                  <button type="button" data-disease="Tăng huyết áp nguyên phát" class="disease-chip px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-teal-50 hover:text-[#0F766E] text-sm font-medium transition">Tăng huyết áp</button>
+                  <button type="button" data-disease="Đợt cấp COPD" class="disease-chip px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-teal-50 hover:text-[#0F766E] text-sm font-medium transition">Đợt cấp COPD</button>
+                  <button type="button" data-disease="Xơ gan mất bù" class="disease-chip px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-teal-50 hover:text-[#0F766E] text-sm font-medium transition">Xơ gan mất bù</button>
+                </div>
+              </div>
+
+              <button id="btn-submit-disease" type="submit"
+                class="w-full py-3.5 px-6 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold text-base shadow-sm transition flex items-center justify-center gap-2">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <span>Tra cứu Phác đồ Bệnh lý</span>
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN: Lookup Result -->
+        <div id="lookup-result-wrapper" class="lg:col-span-7 bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-7 min-h-[480px] flex flex-col">
+          <!-- Toolbar -->
+          <div id="lookup-result-toolbar" class="no-print hidden flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-slate-200">
+            <span id="lookup-badge" class="px-3 py-1 rounded-full text-xs sm:text-sm font-bold bg-[#EBF4FA] text-[#0F4C81]"></span>
+            <div class="flex items-center gap-2">
+              <button id="btn-copy-lookup" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm border border-slate-200 transition">
+                <span>Sao chép</span>
+              </button>
+              <button id="btn-print-lookup" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F4C81] hover:bg-[#0A365C] text-white font-semibold text-sm transition">
+                <span>In / PDF</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Active Special Population Alert Banner -->
+          <div id="lookup-pop-alert-banner" class="hidden mb-4 p-4 rounded-xl bg-red-50 border-l-4 border-red-600 text-red-900">
+            <div class="font-bold text-sm uppercase tracking-wide mb-1">⚠️ Đang bật cảnh báo hiệu chỉnh liều đối tượng đặc biệt:</div>
+            <div id="lookup-pop-alert-tags" class="flex flex-wrap gap-2 mt-1.5"></div>
+          </div>
+
+          <!-- Empty State -->
+          <div id="lookup-empty-state" class="no-print flex-1 flex flex-col items-center justify-center text-center py-12 px-4">
+            <div class="w-16 h-16 rounded-2xl bg-teal-50 text-[#0D9488] flex items-center justify-center mb-4">
+              <svg class="w-9 h-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            </div>
+            <h3 class="text-xl font-bold text-[#0F4C81] mb-2">Dược thư &amp; Phác đồ Tra cứu nhanh</h3>
+            <p class="text-slate-600 max-w-md">
+              Chọn chế độ <strong>Tra cứu Thuốc</strong> (đầy đủ 6 trường chuẩn dược thư &amp; lọc đối tượng đặc biệt) hoặc <strong>Tra cứu Bệnh lý đơn lẻ</strong> ở bên trái.
+            </p>
+          </div>
+
+          <!-- Loading State -->
+          <div id="lookup-loading-state" class="no-print hidden flex-1 flex-col items-center justify-center text-center py-14">
+            <div class="medical-spinner mb-4"></div>
+            <h3 id="lookup-loading-title" class="text-lg font-bold text-[#0F4C81]">Đang tra cứu dữ liệu y khoa...</h3>
+            <p class="text-slate-500 text-sm mt-1">Vui lòng đợi trong giây lát.</p>
+          </div>
+
+          <!-- Error Box -->
+          <div id="lookup-error-box" class="no-print hidden rounded-xl bg-red-50 border-2 border-red-200 p-5 text-red-900">
+            <h4 class="font-bold text-base mb-1">Không thể tra cứu</h4>
+            <p id="lookup-error-msg" class="text-sm"></p>
+            <button type="button" class="btn-open-settings-inline mt-3 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-semibold transition">
+              Mở Cài đặt API Key
+            </button>
+          </div>
+
+          <!-- Rendered Lookup Result -->
+          <article id="lookup-result-content" class="clinical-prose hidden"></article>
+
+          <!-- Mandatory Drug Disclaimer Note -->
+          <div id="drug-mandatory-note" class="hidden mt-6 p-3.5 rounded-xl bg-slate-100 border border-slate-200 text-sm text-slate-600 italic">
+            * Tên biệt dược chỉ mang tính chất minh họa phổ biến trên thị trường Việt Nam, không đại diện cho chỉ định thương mại độc quyền.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: CÔNG CỤ TÍNH TOÁN LÂM SÀNG (OFFLINE) ==================== -->
+    <section id="panel-calc" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-calc">
+      <div class="mb-6 p-4 rounded-2xl bg-gradient-to-r from-[#0F4C81]/10 via-teal-50 to-white border border-[#0D9488]/25 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span class="w-3 h-3 rounded-full bg-emerald-500 ring-4 ring-emerald-500/20 shrink-0"></span>
+          <p class="text-sm sm:text-base font-semibold text-[#0F4C81]">
+            Công cụ Tính toán Lâm sàng chạy 100% ngoại tuyến (Offline) — Kết quả tức thì, không cần API Key.
+          </p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+
+        <!-- CALCULATOR 1: eGFR (CKD-EPI 2021) -->
+        <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-6 flex flex-col">
+          <div class="flex items-start justify-between gap-2 pb-3 mb-4 border-b border-slate-100">
+            <div>
+              <h2 class="text-lg font-bold text-[#0F4C81]">1. Độ lọc cầu thận ước tính (eGFR)</h2>
+              <p class="text-sm text-slate-500">Công thức chuẩn CKD-EPI 2021 (Creatinin, không phân biệt chủng tộc)</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg bg-[#EBF4FA] text-[#0F4C81] text-xs font-bold shrink-0">KDIGO</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+            <div class="sm:col-span-2">
+              <label for="calc-scr" class="block text-sm font-bold text-slate-700 mb-1.5">Creatinin huyết thanh (SCr)</label>
+              <div class="flex gap-2">
+                <input id="calc-scr" type="number" step="any" min="0" placeholder="VD: 110"
+                  class="flex-1 px-3.5 py-3 rounded-xl border border-slate-300 focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/20 outline-none text-base" />
+                <select id="calc-scr-unit"
+                  class="px-3.5 py-3 rounded-xl border border-slate-300 bg-slate-50 font-semibold text-slate-800 focus:border-[#0F4C81] outline-none">
+                  <option value="umol" selected>µmol/L</option>
+                  <option value="mg">mg/dL</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label for="calc-egfr-age" class="block text-sm font-bold text-slate-700 mb-1.5">Tuổi (năm)</label>
+              <input id="calc-egfr-age" type="number" min="18" max="120" placeholder="VD: 65"
+                class="w-full px-3.5 py-3 rounded-xl border border-slate-300 focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/20 outline-none text-base" />
+            </div>
+            <div>
+              <label for="calc-egfr-sex" class="block text-sm font-bold text-slate-700 mb-1.5">Giới tính</label>
+              <select id="calc-egfr-sex"
+                class="w-full px-3.5 py-3 rounded-xl border border-slate-300 bg-white focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/20 outline-none text-base">
+                <option value="male">Nam</option>
+                <option value="female">Nữ</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="egfr-result-box" class="mt-auto rounded-xl p-4 bg-slate-50 border border-slate-200 transition">
+            <div class="text-sm text-slate-500">Nhập Creatinin và Tuổi (&ge; 18 tuổi) để tính eGFR tức thì.</div>
+          </div>
+        </div>
+
+        <!-- CALCULATOR 2: BMI & Cân nặng lý tưởng (IDI & WPRO) -->
+        <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-6 flex flex-col">
+          <div class="flex items-start justify-between gap-2 pb-3 mb-4 border-b border-slate-100">
+            <div>
+              <h2 class="text-lg font-bold text-[#0F4C81]">2. Chỉ số BMI &amp; Cân nặng lý tưởng</h2>
+              <p class="text-sm text-slate-500">Phân loại chuẩn Châu Á – Thái Bình Dương (IDI &amp; WPRO)</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg bg-teal-50 text-[#0F766E] text-xs font-bold shrink-0">IDI &amp; WPRO</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mb-4">
+            <div>
+              <label for="calc-height" class="block text-sm font-bold text-slate-700 mb-1.5">Chiều cao (cm)</label>
+              <input id="calc-height" type="number" step="0.5" min="50" max="250" placeholder="VD: 168"
+                class="w-full px-3.5 py-3 rounded-xl border border-slate-300 focus:border-[#0D9488] focus:ring-2 focus:ring-[#0D9488]/20 outline-none text-base" />
+            </div>
+            <div>
+              <label for="calc-weight" class="block text-sm font-bold text-slate-700 mb-1.5">Cân nặng (kg)</label>
+              <input id="calc-weight" type="number" step="0.5" min="5" max="300" placeholder="VD: 68"
+                class="w-full px-3.5 py-3 rounded-xl border border-slate-300 focus:border-[#0D9488] focus:ring-2 focus:ring-[#0D9488]/20 outline-none text-base" />
+            </div>
+            <div>
+              <label for="calc-bmi-sex" class="block text-sm font-bold text-slate-700 mb-1.5">Giới tính</label>
+              <select id="calc-bmi-sex"
+                class="w-full px-3.5 py-3 rounded-xl border border-slate-300 bg-white focus:border-[#0D9488] outline-none text-base">
+                <option value="male">Nam</option>
+                <option value="female">Nữ</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="bmi-result-box" class="mt-auto rounded-xl p-4 bg-slate-50 border border-slate-200 transition">
+            <div class="text-sm text-slate-500">Nhập Chiều cao (cm) và Cân nặng (kg) để xem phân loại thể trạng và cân nặng mục tiêu.</div>
+          </div>
+        </div>
+
+        <!-- CALCULATOR 3: Tính liều thuốc theo cân nặng -->
+        <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-6 flex flex-col">
+          <div class="flex items-start justify-between gap-2 pb-3 mb-4 border-b border-slate-100">
+            <div>
+              <h2 class="text-lg font-bold text-[#0F4C81]">3. Tính liều thuốc theo cân nặng</h2>
+              <p class="text-sm text-slate-500">Tính nhanh tổng liều/ngày và liều mỗi lần uống hoặc tiêm</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg bg-[#EBF4FA] text-[#0F4C81] text-xs font-bold shrink-0">mg/kg/ngày</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mb-4">
+            <div>
+              <label for="calc-dose-per-kg" class="block text-sm font-bold text-slate-700 mb-1.5">Liều khuyến cáo <span class="font-normal text-slate-500">(mg/kg/ngày)</span></label>
+              <input id="calc-dose-per-kg" type="number" step="any" min="0" placeholder="VD: 50"
+                class="w-full px-3.5 py-3 rounded-xl border border-slate-300 focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/20 outline-none text-base" />
+            </div>
+            <div>
+              <label for="calc-dose-weight" class="block text-sm font-bold text-slate-700 mb-1.5">Cân nặng <span class="font-normal text-slate-500">(kg)</span></label>
+              <input id="calc-dose-weight" type="number" step="0.1" min="0" placeholder="VD: 20"
+                class="w-full px-3.5 py-3 rounded-xl border border-slate-300 focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/20 outline-none text-base" />
+            </div>
+            <div>
+              <label for="calc-dose-freq" class="block text-sm font-bold text-slate-700 mb-1.5">Số lần chia / ngày</label>
+              <input id="calc-dose-freq" type="number" min="1" max="12" step="1" value="3"
+                class="w-full px-3.5 py-3 rounded-xl border border-slate-300 focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/20 outline-none text-base" />
+            </div>
+          </div>
+
+          <!-- Quick frequency pills -->
+          <div class="flex flex-wrap items-center gap-2 mb-4">
+            <span class="text-xs font-semibold text-slate-500">Chọn nhanh số lần/ngày:</span>
+            <button type="button" data-freq="1" class="freq-pill px-3 py-1 rounded-lg bg-slate-100 hover:bg-[#0F4C81] hover:text-white text-sm font-semibold transition">1 lần (q24h)</button>
+            <button type="button" data-freq="2" class="freq-pill px-3 py-1 rounded-lg bg-slate-100 hover:bg-[#0F4C81] hover:text-white text-sm font-semibold transition">2 lần (q12h)</button>
+            <button type="button" data-freq="3" class="freq-pill px-3 py-1 rounded-lg bg-slate-100 hover:bg-[#0F4C81] hover:text-white text-sm font-semibold transition">3 lần (q8h)</button>
+            <button type="button" data-freq="4" class="freq-pill px-3 py-1 rounded-lg bg-slate-100 hover:bg-[#0F4C81] hover:text-white text-sm font-semibold transition">4 lần (q6h)</button>
+          </div>
+
+          <div id="dose-result-box" class="mt-auto rounded-xl p-4 bg-slate-50 border border-slate-200 transition">
+            <div class="text-sm text-slate-500">Nhập liều khuyến cáo và cân nặng để tính tổng liều/ngày và liều mỗi lần dùng.</div>
+          </div>
+        </div>
+
+        <!-- CALCULATOR 4: Quy đổi đơn vị xét nghiệm -->
+        <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-6 flex flex-col">
+          <div class="flex items-start justify-between gap-2 pb-3 mb-4 border-b border-slate-100">
+            <div>
+              <h2 class="text-lg font-bold text-[#0F4C81]">4. Quy đổi nhanh Đơn vị Xét nghiệm</h2>
+              <p class="text-sm text-slate-500">Nhập giá trị ở một bên để tự động quy đổi 2 chiều (SI &harr; Quy ước)</p>
+            </div>
+            <button id="btn-reset-converters" type="button" class="text-xs font-semibold text-slate-500 hover:text-[#0F4C81] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 transition shrink-0">
+              Đặt lại
+            </button>
+          </div>
+
+          <div class="space-y-4">
+            <!-- Glucose -->
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="flex items-center justify-between mb-2">
+                <span class="font-bold text-slate-800 text-sm">Glucose máu</span>
+                <span class="text-xs text-slate-500">Đói bình thường: 3.9–5.5 mmol/L (70–99 mg/dL)</span>
+              </div>
+              <div class="grid grid-cols-11 gap-2 items-center">
+                <div class="col-span-5 relative">
+                  <input id="conv-glu-si" type="number" step="any" min="0" placeholder="0.0"
+                    class="w-full pl-3 pr-16 py-2.5 rounded-lg border border-slate-300 bg-white focus:border-[#0F4C81] outline-none text-base" />
+                  <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500">mmol/L</span>
+                </div>
+                <div class="col-span-1 text-center font-bold text-[#0D9488]">&harr;</div>
+                <div class="col-span-5 relative">
+                  <input id="conv-glu-us" type="number" step="any" min="0" placeholder="0.0"
+                    class="w-full pl-3 pr-14 py-2.5 rounded-lg border border-slate-300 bg-white focus:border-[#0F4C81] outline-none text-base" />
+                  <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500">mg/dL</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Creatinin -->
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="flex items-center justify-between mb-2">
+                <span class="font-bold text-slate-800 text-sm">Creatinin huyết thanh</span>
+                <span class="text-xs text-slate-500">Nam 62–106 | Nữ 44–80 µmol/L</span>
+              </div>
+              <div class="grid grid-cols-11 gap-2 items-center">
+                <div class="col-span-5 relative">
+                  <input id="conv-cr-si" type="number" step="any" min="0" placeholder="0.0"
+                    class="w-full pl-3 pr-16 py-2.5 rounded-lg border border-slate-300 bg-white focus:border-[#0F4C81] outline-none text-base" />
+                  <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500">µmol/L</span>
+                </div>
+                <div class="col-span-1 text-center font-bold text-[#0D9488]">&harr;</div>
+                <div class="col-span-5 relative">
+                  <input id="conv-cr-us" type="number" step="any" min="0" placeholder="0.0"
+                    class="w-full pl-3 pr-14 py-2.5 rounded-lg border border-slate-300 bg-white focus:border-[#0F4C81] outline-none text-base" />
+                  <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500">mg/dL</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Cholesterol -->
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="flex items-center justify-between mb-2">
+                <span class="font-bold text-slate-800 text-sm">Cholesterol (TP / LDL / HDL)</span>
+                <span class="text-xs text-slate-500">TP mong muốn &lt; 5.2 mmol/L (&lt; 200 mg/dL)</span>
+              </div>
+              <div class="grid grid-cols-11 gap-2 items-center">
+                <div class="col-span-5 relative">
+                  <input id="conv-chol-si" type="number" step="any" min="0" placeholder="0.0"
+                    class="w-full pl-3 pr-16 py-2.5 rounded-lg border border-slate-300 bg-white focus:border-[#0F4C81] outline-none text-base" />
+                  <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500">mmol/L</span>
+                </div>
+                <div class="col-span-1 text-center font-bold text-[#0D9488]">&harr;</div>
+                <div class="col-span-5 relative">
+                  <input id="conv-chol-us" type="number" step="any" min="0" placeholder="0.0"
+                    class="w-full pl-3 pr-14 py-2.5 rounded-lg border border-slate-300 bg-white focus:border-[#0F4C81] outline-none text-base" />
+                  <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500">mg/dL</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Triglycerid -->
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="flex items-center justify-between mb-2">
+                <span class="font-bold text-slate-800 text-sm">Triglycerid</span>
+                <span class="text-xs text-slate-500">Mong muốn &lt; 1.7 mmol/L (&lt; 150 mg/dL)</span>
+              </div>
+              <div class="grid grid-cols-11 gap-2 items-center">
+                <div class="col-span-5 relative">
+                  <input id="conv-tg-si" type="number" step="any" min="0" placeholder="0.0"
+                    class="w-full pl-3 pr-16 py-2.5 rounded-lg border border-slate-300 bg-white focus:border-[#0F4C81] outline-none text-base" />
+                  <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500">mmol/L</span>
+                </div>
+                <div class="col-span-1 text-center font-bold text-[#0D9488]">&harr;</div>
+                <div class="col-span-5 relative">
+                  <input id="conv-tg-us" type="number" step="any" min="0" placeholder="0.0"
+                    class="w-full pl-3 pr-14 py-2.5 rounded-lg border border-slate-300 bg-white focus:border-[#0F4C81] outline-none text-base" />
+                  <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500">mg/dL</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- SECTION: THANG ĐIỂM LÂM SÀNG CHUYÊN SÂU (OFFLINE) -->
+      <div class="mt-8 mb-4 flex items-center gap-3">
+        <span class="w-2.5 h-7 rounded-full bg-[#0F4C81] inline-block"></span>
+        <div>
+          <h2 class="text-lg sm:text-xl font-bold text-[#0F4C81]">Thang điểm Đánh giá Lâm sàng Chuyên sâu (Offline)</h2>
+          <p class="text-sm text-slate-500">Chấm điểm tức thì tại giường bệnh: CURB-65, CHA₂DS₂-VASc, Child-Pugh &amp; Wells DVT</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+
+        <!-- SCORE 5: CURB-65 -->
+        <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-6 flex flex-col">
+          <div class="flex items-start justify-between gap-2 pb-3 mb-4 border-b border-slate-100">
+            <div>
+              <h3 class="text-lg font-bold text-[#0F4C81]">5. Thang điểm CURB-65</h3>
+              <p class="text-sm text-slate-500">Đánh giá mức độ nặng Viêm phổi mắc phải cộng đồng (CAP)</p>
+            </div>
+            <button id="btn-reset-curb" type="button" class="text-xs font-semibold text-slate-500 hover:text-[#0F4C81] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 transition shrink-0">Đặt lại</button>
+          </div>
+
+          <div class="space-y-2.5 mb-4">
+            <label class="flex items-start gap-3 p-3 rounded-xl bg-slate-50 hover:bg-[#EBF4FA]/60 border border-slate-200 cursor-pointer transition">
+              <input type="checkbox" class="curb-check mt-1 w-5 h-5 accent-[#0F4C81] shrink-0" value="1" />
+              <span class="text-sm sm:text-base"><strong>C — Lú lẫn mới xuất hiện</strong> (Rối loạn định hướng không gian, thời gian, bản thân) <span class="text-[#0F4C81] font-bold">(+1)</span></span>
+            </label>
+            <label class="flex items-start gap-3 p-3 rounded-xl bg-slate-50 hover:bg-[#EBF4FA]/60 border border-slate-200 cursor-pointer transition">
+              <input type="checkbox" class="curb-check mt-1 w-5 h-5 accent-[#0F4C81] shrink-0" value="1" />
+              <span class="text-sm sm:text-base"><strong>U — Ure máu &gt; 7 mmol/L</strong> (hoặc BUN &gt; 19 mg/dL) <span class="text-[#0F4C81] font-bold">(+1)</span></span>
+            </label>
+            <label class="flex items-start gap-3 p-3 rounded-xl bg-slate-50 hover:bg-[#EBF4FA]/60 border border-slate-200 cursor-pointer transition">
+              <input type="checkbox" class="curb-check mt-1 w-5 h-5 accent-[#0F4C81] shrink-0" value="1" />
+              <span class="text-sm sm:text-base"><strong>R — Nhịp thở &ge; 30 lần/phút</strong> <span class="text-[#0F4C81] font-bold">(+1)</span></span>
+            </label>
+            <label class="flex items-start gap-3 p-3 rounded-xl bg-slate-50 hover:bg-[#EBF4FA]/60 border border-slate-200 cursor-pointer transition">
+              <input type="checkbox" class="curb-check mt-1 w-5 h-5 accent-[#0F4C81] shrink-0" value="1" />
+              <span class="text-sm sm:text-base"><strong>B — Huyết áp thấp</strong> (HATT &lt; 90 mmHg hoặc HATTr &le; 60 mmHg) <span class="text-[#0F4C81] font-bold">(+1)</span></span>
+            </label>
+            <label class="flex items-start gap-3 p-3 rounded-xl bg-slate-50 hover:bg-[#EBF4FA]/60 border border-slate-200 cursor-pointer transition">
+              <input type="checkbox" class="curb-check mt-1 w-5 h-5 accent-[#0F4C81] shrink-0" value="1" />
+              <span class="text-sm sm:text-base"><strong>65 — Tuổi &ge; 65 tuổi</strong> <span class="text-[#0F4C81] font-bold">(+1)</span></span>
+            </label>
+          </div>
+
+          <div id="curb-result-box" class="mt-auto rounded-xl p-4 border-2 bg-emerald-50 border-emerald-300 text-emerald-950 transition"></div>
+        </div>
+
+        <!-- SCORE 6: CHA2DS2-VASc -->
+        <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-6 flex flex-col">
+          <div class="flex items-start justify-between gap-2 pb-3 mb-4 border-b border-slate-100">
+            <div>
+              <h3 class="text-lg font-bold text-[#0F4C81]">6. Thang điểm CHA₂DS₂-VASc</h3>
+              <p class="text-sm text-slate-500">Nguy cơ đột quỵ &amp; chỉ định kháng đông trong Rung nhĩ không do van tim</p>
+            </div>
+            <button id="btn-reset-chads" type="button" class="text-xs font-semibold text-slate-500 hover:text-[#0F4C81] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 transition shrink-0">Đặt lại</button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-4">
+            <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 hover:bg-[#EBF4FA]/60 border border-slate-200 cursor-pointer">
+              <input type="checkbox" class="chads-check mt-1 w-5 h-5 accent-[#0F4C81] shrink-0" data-pts="1" />
+              <span class="text-sm"><strong>C</strong> — Suy tim / Giảm EF <strong class="text-[#0F4C81]">(+1)</strong></span>
+            </label>
+            <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 hover:bg-[#EBF4FA]/60 border border-slate-200 cursor-pointer">
+              <input type="checkbox" class="chads-check mt-1 w-5 h-5 accent-[#0F4C81] shrink-0" data-pts="1" />
+              <span class="text-sm"><strong>H</strong> — Tăng huyết áp <strong class="text-[#0F4C81]">(+1)</strong></span>
+            </label>
+            <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 hover:bg-[#EBF4FA]/60 border border-slate-200 cursor-pointer">
+              <input id="chads-age75" type="checkbox" class="chads-check mt-1 w-5 h-5 accent-[#0F4C81] shrink-0" data-pts="2" />
+              <span class="text-sm"><strong>A₂</strong> — Tuổi &ge; 75 <strong class="text-red-600">(+2)</strong></span>
+            </label>
+            <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 hover:bg-[#EBF4FA]/60 border border-slate-200 cursor-pointer">
+              <input id="chads-age65" type="checkbox" class="chads-check mt-1 w-5 h-5 accent-[#0F4C81] shrink-0" data-pts="1" />
+              <span class="text-sm"><strong>A</strong> — Tuổi 65–74 <strong class="text-[#0F4C81]">(+1)</strong></span>
+            </label>
+            <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 hover:bg-[#EBF4FA]/60 border border-slate-200 cursor-pointer">
+              <input type="checkbox" class="chads-check mt-1 w-5 h-5 accent-[#0F4C81] shrink-0" data-pts="1" />
+              <span class="text-sm"><strong>D</strong> — Đái tháo đường <strong class="text-[#0F4C81]">(+1)</strong></span>
+            </label>
+            <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 hover:bg-[#EBF4FA]/60 border border-slate-200 cursor-pointer">
+              <input type="checkbox" class="chads-check mt-1 w-5 h-5 accent-[#0F4C81] shrink-0" data-pts="2" />
+              <span class="text-sm"><strong>S₂</strong> — Tiền sử Đột quỵ / TIA / Thuyên tắc <strong class="text-red-600">(+2)</strong></span>
+            </label>
+            <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 hover:bg-[#EBF4FA]/60 border border-slate-200 cursor-pointer">
+              <input type="checkbox" class="chads-check mt-1 w-5 h-5 accent-[#0F4C81] shrink-0" data-pts="1" />
+              <span class="text-sm"><strong>V</strong> — Bệnh mạch máu (NMCT cũ, PAD, ĐMC) <strong class="text-[#0F4C81]">(+1)</strong></span>
+            </label>
+            <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 hover:bg-[#EBF4FA]/60 border border-slate-200 cursor-pointer">
+              <input id="chads-female" type="checkbox" class="chads-check mt-1 w-5 h-5 accent-[#0F4C81] shrink-0" data-pts="1" />
+              <span class="text-sm"><strong>Sc</strong> — Giới tính Nữ <strong class="text-[#0F4C81]">(+1)</strong></span>
+            </label>
+          </div>
+
+          <div id="chads-result-box" class="mt-auto rounded-xl p-4 border-2 bg-emerald-50 border-emerald-300 text-emerald-950 transition"></div>
+        </div>
+
+        <!-- SCORE 7: CHILD-PUGH -->
+        <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-6 flex flex-col">
+          <div class="flex items-start justify-between gap-2 pb-3 mb-4 border-b border-slate-100">
+            <div>
+              <h3 class="text-lg font-bold text-[#0F4C81]">7. Thang điểm Child-Pugh</h3>
+              <p class="text-sm text-slate-500">Phân độ nặng Xơ gan &amp; đánh giá chức năng gan hiệu chỉnh thuốc</p>
+            </div>
+            <button id="btn-reset-child" type="button" class="text-xs font-semibold text-slate-500 hover:text-[#0F4C81] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 transition shrink-0">Đặt lại</button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+            <div>
+              <label for="cp-enceph" class="block text-xs font-bold text-slate-700 mb-1">Bệnh não gan</label>
+              <select id="cp-enceph" class="child-select w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm">
+                <option value="1">Không có (1 điểm)</option>
+                <option value="2">Độ 1 – 2 (2 điểm)</option>
+                <option value="3">Độ 3 – 4 (3 điểm)</option>
+              </select>
+            </div>
+            <div>
+              <label for="cp-ascites" class="block text-xs font-bold text-slate-700 mb-1">Cổ trướng (Dịch ổ bụng)</label>
+              <select id="cp-ascites" class="child-select w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm">
+                <option value="1">Không có (1 điểm)</option>
+                <option value="2">Nhẹ / Đáp ứng lợi tiểu (2 điểm)</option>
+                <option value="3">Vừa–Nhiều / Kháng trị (3 điểm)</option>
+              </select>
+            </div>
+            <div>
+              <label for="cp-bili" class="block text-xs font-bold text-slate-700 mb-1">Bilirubin toàn phần</label>
+              <select id="cp-bili" class="child-select w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm">
+                <option value="1">&lt; 34 µmol/L (&lt; 2 mg/dL) (1đ)</option>
+                <option value="2">34–50 µmol/L (2–3 mg/dL) (2đ)</option>
+                <option value="3">&gt; 50 µmol/L (&gt; 3 mg/dL) (3đ)</option>
+              </select>
+            </div>
+            <div>
+              <label for="cp-alb" class="block text-xs font-bold text-slate-700 mb-1">Albumin huyết thanh</label>
+              <select id="cp-alb" class="child-select w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm">
+                <option value="1">&gt; 35 g/L (1 điểm)</option>
+                <option value="2">28 – 35 g/L (2 điểm)</option>
+                <option value="3">&lt; 28 g/L (3 điểm)</option>
+              </select>
+            </div>
+            <div class="sm:col-span-2">
+              <label for="cp-inr" class="block text-xs font-bold text-slate-700 mb-1">Chỉ số đông máu INR</label>
+              <select id="cp-inr" class="child-select w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm">
+                <option value="1">INR &lt; 1.7 (1 điểm)</option>
+                <option value="2">INR 1.7 – 2.2 (2 điểm)</option>
+                <option value="3">INR &gt; 2.2 (3 điểm)</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="child-result-box" class="mt-auto rounded-xl p-4 border-2 bg-emerald-50 border-emerald-300 text-emerald-950 transition"></div>
+        </div>
+
+        <!-- SCORE 8: WELLS DVT -->
+        <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-6 flex flex-col">
+          <div class="flex items-start justify-between gap-2 pb-3 mb-4 border-b border-slate-100">
+            <div>
+              <h3 class="text-lg font-bold text-[#0F4C81]">8. Thang điểm Wells (DVT)</h3>
+              <p class="text-sm text-slate-500">Ước lượng xác suất lâm sàng Huyết khối tĩnh mạch sâu chi dưới</p>
+            </div>
+            <button id="btn-reset-wells" type="button" class="text-xs font-semibold text-slate-500 hover:text-[#0F4C81] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 transition shrink-0">Đặt lại</button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-4">
+            <label class="flex items-start gap-2 p-2 rounded-lg bg-slate-50 hover:bg-[#EBF4FA]/60 border border-slate-200 cursor-pointer text-xs sm:text-sm">
+              <input type="checkbox" class="wells-check mt-0.5 w-4 h-4 accent-[#0F4C81] shrink-0" data-pts="1" />
+              <span>Ung thư đang hoạt động (+1)</span>
+            </label>
+            <label class="flex items-start gap-2 p-2 rounded-lg bg-slate-50 hover:bg-[#EBF4FA]/60 border border-slate-200 cursor-pointer text-xs sm:text-sm">
+              <input type="checkbox" class="wells-check mt-0.5 w-4 h-4 accent-[#0F4C81] shrink-0" data-pts="1" />
+              <span>Liệt / yếu chi dưới hoặc mới bó bột (+1)</span>
+            </label>
+            <label class="flex items-start gap-2 p-2 rounded-lg bg-slate-50 hover:bg-[#EBF4FA]/60 border border-slate-200 cursor-pointer text-xs sm:text-sm">
+              <input type="checkbox" class="wells-check mt-0.5 w-4 h-4 accent-[#0F4C81] shrink-0" data-pts="1" />
+              <span>Bất động &gt; 3 ngày / đại phẫu &le; 12 tuần (+1)</span>
+            </label>
+            <label class="flex items-start gap-2 p-2 rounded-lg bg-slate-50 hover:bg-[#EBF4FA]/60 border border-slate-200 cursor-pointer text-xs sm:text-sm">
+              <input type="checkbox" class="wells-check mt-0.5 w-4 h-4 accent-[#0F4C81] shrink-0" data-pts="1" />
+              <span>Đau dọc hệ tĩnh mạch sâu (+1)</span>
+            </label>
+            <label class="flex items-start gap-2 p-2 rounded-lg bg-slate-50 hover:bg-[#EBF4FA]/60 border border-slate-200 cursor-pointer text-xs sm:text-sm">
+              <input type="checkbox" class="wells-check mt-0.5 w-4 h-4 accent-[#0F4C81] shrink-0" data-pts="1" />
+              <span>Sưng toàn bộ chân (+1)</span>
+            </label>
+            <label class="flex items-start gap-2 p-2 rounded-lg bg-slate-50 hover:bg-[#EBF4FA]/60 border border-slate-200 cursor-pointer text-xs sm:text-sm">
+              <input type="checkbox" class="wells-check mt-0.5 w-4 h-4 accent-[#0F4C81] shrink-0" data-pts="1" />
+              <span>Chu vi bắp chân chênh &gt; 3 cm (+1)</span>
+            </label>
+            <label class="flex items-start gap-2 p-2 rounded-lg bg-slate-50 hover:bg-[#EBF4FA]/60 border border-slate-200 cursor-pointer text-xs sm:text-sm">
+              <input type="checkbox" class="wells-check mt-0.5 w-4 h-4 accent-[#0F4C81] shrink-0" data-pts="1" />
+              <span>Phù ấn lõm khu trú chân bệnh (+1)</span>
+            </label>
+            <label class="flex items-start gap-2 p-2 rounded-lg bg-slate-50 hover:bg-[#EBF4FA]/60 border border-slate-200 cursor-pointer text-xs sm:text-sm">
+              <input type="checkbox" class="wells-check mt-0.5 w-4 h-4 accent-[#0F4C81] shrink-0" data-pts="1" />
+              <span>Tuần hoàn bàng hệ TM nông (+1)</span>
+            </label>
+            <label class="flex items-start gap-2 p-2 rounded-lg bg-slate-50 hover:bg-[#EBF4FA]/60 border border-slate-200 cursor-pointer text-xs sm:text-sm">
+              <input type="checkbox" class="wells-check mt-0.5 w-4 h-4 accent-[#0F4C81] shrink-0" data-pts="1" />
+              <span>Tiền sử DVT đã xác định (+1)</span>
+            </label>
+            <label class="flex items-start gap-2 p-2 rounded-lg bg-amber-50 hover:bg-amber-100/70 border border-amber-200 cursor-pointer text-xs sm:text-sm">
+              <input type="checkbox" class="wells-check mt-0.5 w-4 h-4 accent-amber-700 shrink-0" data-pts="-2" />
+              <span><strong>Chẩn đoán khác có khả năng tương đương DVT (-2)</strong></span>
+            </label>
+          </div>
+
+          <div id="wells-result-box" class="mt-auto rounded-xl p-4 border-2 bg-emerald-50 border-emerald-300 text-emerald-950 transition"></div>
+        </div>
+
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== FOOTER ==================== -->
+  <footer class="no-print mt-auto bg-white border-t border-slate-200 py-5 px-4">
+    <div class="max-w-7xl mx-auto text-center space-y-1.5">
+      <p class="text-sm sm:text-base font-bold text-[#0F4C81]">
+        Hệ thống Hỗ trợ Quyết định Lâm sàng (CDSS) — Phát triển bởi Dr Xuân Hạnh
+      </p>
+      <p class="text-xs sm:text-sm text-slate-500 max-w-3xl mx-auto leading-relaxed">
+        Công cụ hỗ trợ tham khảo chuyên môn dành cho nhân viên y tế. Quyết định lâm sàng cuối cùng thuộc về bác sĩ điều trị trực tiếp trên người bệnh.
+      </p>
+    </div>
+  </footer>
+
+  <!-- ==================== MODAL: CÀI ĐẶT API KEY ==================== -->
+  <div id="modal-settings" class="no-print fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="modal-settings-title">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[92vh] overflow-y-auto border border-slate-200">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-200 sticky top-0 bg-white z-10">
+        <h2 id="modal-settings-title" class="text-lg sm:text-xl font-bold text-[#0F4C81] flex items-center gap-2">
+          🔑 Cài đặt Gemini API Key (BYOK)
+        </h2>
+        <button id="btn-close-settings" type="button" class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition" aria-label="Đóng cửa sổ">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-5">
+        <!-- API Key Input -->
+        <div>
+          <label for="input-api-key" class="block text-sm font-bold text-slate-700 mb-1.5">Gemini API Key của bạn</label>
+          <div class="relative">
+            <input id="input-api-key" type="password" autocomplete="off" placeholder="Dán khóa API bắt đầu bằng AIza..."
+              class="w-full pl-4 pr-12 py-3 rounded-xl border border-slate-300 focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/20 outline-none text-base font-mono" />
+            <button id="btn-toggle-key-vis" type="button" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-[#0F4C81] p-1" title="Hiện/Ẩn API Key">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5">
+            🔒 Khóa được lưu cục bộ trong <code>localStorage</code> trên trình duyệt của riêng bạn, không gửi qua máy chủ trung gian.
+          </p>
+        </div>
+
+        <!-- Model Selection -->
+        <div>
+          <label for="select-gemini-model" class="block text-sm font-bold text-slate-700 mb-1.5">Chọn mô hình AI Gemini</label>
+          <select id="select-gemini-model"
+            class="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/20 outline-none text-base">
+            <option value="gemini-2.5-flash">gemini-2.5-flash (Mặc định — Nhanh, chuẩn xác, tiết kiệm hạn mức)</option>
+            <option value="gemini-2.5-pro">gemini-2.5-pro (Chuyên sâu — Biện luận ca bệnh đa chuyên khoa phức tạp)</option>
+          </select>
+        </div>
+
+        <!-- Status message -->
+        <div id="settings-status-msg" class="hidden rounded-xl px-4 py-3 text-sm font-medium"></div>
+
+        <!-- Modal Action Buttons -->
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button id="btn-save-settings" type="button" class="flex-1 py-3 px-5 rounded-xl bg-[#0F4C81] hover:bg-[#0A365C] text-white font-bold text-base shadow-sm transition">
+            Lưu cấu hình
+          </button>
+          <button id="btn-test-api" type="button" class="py-3 px-4 rounded-xl bg-teal-50 hover:bg-teal-100 text-[#0F766E] font-semibold text-sm sm:text-base border border-teal-200 transition">
+            Kiểm tra kết nối
+          </button>
+          <button id="btn-clear-api" type="button" class="py-3 px-4 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-semibold text-sm sm:text-base border border-red-200 transition">
+            Xóa Key
+          </button>
+        </div>
+
+        <!-- 3-Step Visual Guide -->
+        <div class="rounded-2xl bg-[#EBF4FA]/70 border border-[#0F4C81]/20 p-4 sm:p-5">
+          <h3 class="text-sm sm:text-base font-bold text-[#0F4C81] mb-3">
+            📘 Hướng dẫn lấy Gemini API Key miễn phí (3 bước)
+          </h3>
+          <ol class="space-y-3 text-sm text-slate-700">
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-full bg-[#0F4C81] text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">1</span>
+              <span>
+                Truy cập trang chính thức
+                <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="font-bold text-[#0D9488] underline hover:text-[#0F4C81]">
+                  Google AI Studio (aistudio.google.com/apikey)
+                </a>
+                và đăng nhập bằng tài khoản Gmail/Google của bạn.
+              </span>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-full bg-[#0F4C81] text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">2</span>
+              <span>Nhấn nút <strong>"Create API key"</strong> (Tạo khóa API), chọn dự án mặc định (hoặc tạo dự án mới miễn phí) rồi xác nhận.</span>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-full bg-[#0F4C81] text-white font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">3</span>
+              <span>Nhấn <strong>Copy</strong> chuỗi khóa (bắt đầu bằng <code>AIza...</code>), dán vào ô nhập phía trên rồi bấm <strong>"Lưu cấu hình"</strong>.</span>
+            </li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== DRAWER: LỊCH SỬ CA BỆNH ==================== -->
+  <div id="modal-history" class="no-print fixed inset-0 z-50 hidden justify-end bg-slate-900/50 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="modal-history-title">
+    <div class="bg-white w-full max-w-lg h-full shadow-2xl flex flex-col border-l border-slate-200">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-200">
+        <h2 id="modal-history-title" class="text-lg font-bold text-[#0F4C81]">📂 Lịch sử Ca bệnh đã lưu</h2>
+        <div class="flex items-center gap-2">
+          <button id="btn-clear-all-history" type="button" class="text-xs font-semibold text-red-600 hover:bg-red-50 px-2.5 py-1.5 rounded-lg transition">Xóa tất cả</button>
+          <button id="btn-close-history" type="button" class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 transition" aria-label="Đóng lịch sử">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="history-list-container" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div id="toast-container" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
