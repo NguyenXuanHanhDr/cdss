@@ -1513,37 +1513,133 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
     });
   }
 
-  // ==================== PWA REGISTRATION & INSTALL ====================
+  // ==================== PWA REGISTRATION & SMART INSTALL ====================
+  function detectDeviceEnv() {
+    const ua = navigator.userAgent || '';
+    const isStandalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.navigator.standalone === true;
+    const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isAndroid = /Android/i.test(ua);
+    const isInAppBrowser = /Zalo|FBAN|FBAV|FB_IAB|Messenger|Instagram|Line|MicroMessenger|TikTok/i.test(ua);
+    return { isStandalone, isIOS, isAndroid, isInAppBrowser, isMobile: isIOS || isAndroid };
+  }
+
+  function openInstallGuideModal() {
+    const env = detectDeviceEnv();
+    const modal = $('modal-install-guide');
+    if (!modal) return;
+
+    $('install-inapp-warning')?.classList.toggle('hidden', !env.isInAppBrowser);
+    $('install-native-action')?.classList.toggle('hidden', !state.deferredInstallPrompt);
+
+    // Highlight matching OS guide card
+    const iosCard = $('guide-ios-card');
+    const androidCard = $('guide-android-card');
+    $('badge-ios-device')?.classList.toggle('hidden', !env.isIOS);
+    $('badge-android-device')?.classList.toggle('hidden', !env.isAndroid);
+
+    if (iosCard) {
+      iosCard.className = env.isIOS
+        ? 'p-4 rounded-xl border-2 border-[#0F4C81] bg-[#EBF4FA]/60 space-y-2'
+        : 'p-4 rounded-xl border-2 border-slate-200 bg-white space-y-2';
+    }
+    if (androidCard) {
+      androidCard.className = env.isAndroid
+        ? 'p-4 rounded-xl border-2 border-[#0D9488] bg-teal-50/70 space-y-2'
+        : 'p-4 rounded-xl border-2 border-slate-200 bg-white space-y-2';
+    }
+
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+
+  function closeInstallGuideModal() {
+    const modal = $('modal-install-guide');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+
+  async function triggerInstallFlow() {
+    const env = detectDeviceEnv();
+    if (state.deferredInstallPrompt && !env.isInAppBrowser) {
+      state.deferredInstallPrompt.prompt();
+      const choice = await state.deferredInstallPrompt.userChoice;
+      if (choice.outcome === 'accepted') {
+        showToast('Đang cài đặt ứng dụng ra màn hình chính!', 'success');
+        $('btn-install-pwa')?.classList.add('hidden');
+        $('mobile-install-banner')?.classList.add('hidden');
+        closeInstallGuideModal();
+      }
+      state.deferredInstallPrompt = null;
+      return;
+    }
+    openInstallGuideModal();
+  }
+
   function initPWA() {
+    const env = detectDeviceEnv();
+
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
       navigator.serviceWorker.register('./sw.js').catch(() => {
         // Silent fallback when opened via file:// protocol
       });
     }
 
+    const installBtn = $('btn-install-pwa');
+    const mobileBanner = $('mobile-install-banner');
+
+    // Hide install UI if already running as installed standalone app
+    if (env.isStandalone) {
+      installBtn?.classList.add('hidden');
+      mobileBanner?.classList.add('hidden');
+    } else if (env.isMobile && !sessionStorage.getItem('cdss_banner_dismissed')) {
+      if (env.isInAppBrowser && $('mobile-install-banner-text')) {
+        $('mobile-install-banner-text').innerHTML =
+          'Đang mở trong <strong>Zalo/Facebook</strong> — Nhấn <strong>Cài ngay</strong> để xem cách mở bằng Chrome/Safari và cài App!';
+      }
+      mobileBanner?.classList.remove('hidden');
+    }
+
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       state.deferredInstallPrompt = e;
-      const installBtn = $('btn-install-pwa');
-      if (installBtn) {
+      if (installBtn && !env.isStandalone) {
         installBtn.classList.remove('hidden');
         installBtn.classList.add('inline-flex');
       }
+      $('install-native-action')?.classList.remove('hidden');
     });
 
-    const installBtn = $('btn-install-pwa');
-    if (installBtn) {
-      installBtn.addEventListener('click', async () => {
-        if (!state.deferredInstallPrompt) return;
-        state.deferredInstallPrompt.prompt();
-        const choice = await state.deferredInstallPrompt.userChoice;
-        if (choice.outcome === 'accepted') {
-          showToast('Đang cài đặt ứng dụng ra màn hình chính!', 'success');
-        }
-        state.deferredInstallPrompt = null;
-        installBtn.classList.add('hidden');
-      });
-    }
+    window.addEventListener('appinstalled', () => {
+      state.deferredInstallPrompt = null;
+      installBtn?.classList.add('hidden');
+      mobileBanner?.classList.add('hidden');
+      closeInstallGuideModal();
+      showToast('Đã cài đặt Trợ Lý CDSS ra màn hình chính thành công!', 'success');
+    });
+
+    installBtn?.addEventListener('click', triggerInstallFlow);
+    $('btn-banner-install')?.addEventListener('click', triggerInstallFlow);
+    $('btn-trigger-native-install')?.addEventListener('click', triggerInstallFlow);
+
+    $('btn-dismiss-banner')?.addEventListener('click', () => {
+      mobileBanner?.classList.add('hidden');
+      sessionStorage.setItem('cdss_banner_dismissed', '1');
+    });
+
+    $('btn-close-install-guide')?.addEventListener('click', closeInstallGuideModal);
+    $('modal-install-guide')?.addEventListener('click', (e) => {
+      if (e.target === $('modal-install-guide')) closeInstallGuideModal();
+    });
+
+    $('btn-copy-app-url')?.addEventListener('click', () => {
+      const shareUrl = location.protocol === 'file:'
+        ? 'https://nguyenxuanhanhdr.github.io/TroLyLamSang_CDSS/'
+        : location.href.split('#')[0];
+      copyTextToClipboard(shareUrl, 'Đã sao chép link ứng dụng! Hãy dán vào Chrome hoặc Safari.');
+    });
   }
 
   // ==================== EVENT BINDINGS & INIT ====================
@@ -1774,6 +1870,7 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
       if (e.key === 'Escape') {
         closeSettingsModal();
         closeHistoryDrawer();
+        closeInstallGuideModal();
       }
     });
 

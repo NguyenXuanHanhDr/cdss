@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0F4C81" />
   <meta name="description" content="Trợ Lý Lâm Sàng & Dược Lý Y Khoa (CDSS) — Hỗ trợ biện luận chẩn đoán đa chuyên khoa, tra cứu dược thư và công cụ tính toán lâm sàng." />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Trợ Lý CDSS" />
 
   <title>Trợ Lý Lâm Sàng &amp; Dược Lý Y Khoa (CDSS)</title>
@@ -14,7 +15,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
-  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
 
   <!-- Google Fonts: Be Vietnam Pro (tối ưu hiển thị tiếng Việt y khoa) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -85,10 +86,10 @@
             <button id="btn-font-inc" type="button" class="px-2.5 py-1 text-sm font-bold text-slate-700 hover:bg-white hover:text-[#0F4C81] rounded-md transition" aria-label="Tăng cỡ chữ">A+</button>
           </div>
 
-          <!-- PWA Install Button (hidden until installable) -->
-          <button id="btn-install-pwa" type="button" class="hidden items-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#0D9488]/10 text-[#0F766E] hover:bg-[#0D9488]/20 font-semibold text-sm border border-[#0D9488]/30 transition">
+          <!-- PWA Install Button (luôn hiển thị khi chưa cài ra màn hình chính) -->
+          <button id="btn-install-pwa" type="button" class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#0D9488]/10 text-[#0F766E] hover:bg-[#0D9488] hover:text-white font-semibold text-sm border border-[#0D9488]/35 transition">
             <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            <span class="hidden md:inline">Cài đặt App</span>
+            <span>Cài App</span>
           </button>
 
           <!-- API Key Settings Button -->
@@ -145,6 +146,26 @@
       </nav>
     </div>
   </header>
+
+  <!-- ==================== MOBILE INSTALL BANNER ==================== -->
+  <div id="mobile-install-banner" class="no-print hidden bg-gradient-to-r from-[#0F4C81] to-[#0D9488] text-white px-4 py-2.5 shadow-sm">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="text-lg shrink-0">📲</span>
+        <p id="mobile-install-banner-text" class="text-xs sm:text-sm font-medium leading-snug">
+          Cài <strong>Trợ Lý CDSS</strong> ra màn hình chính điện thoại để mở nhanh như App độc lập!
+        </p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btn-banner-install" type="button" class="px-3 py-1.5 rounded-lg bg-white text-[#0F4C81] hover:bg-slate-100 font-bold text-xs sm:text-sm shadow-sm transition">
+          Cài ngay
+        </button>
+        <button id="btn-dismiss-banner" type="button" class="p-1 rounded-lg text-white/80 hover:text-white hover:bg-white/15 transition" aria-label="Đóng thông báo">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- ==================== MAIN CONTENT ==================== -->
   <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
@@ -1105,6 +1126,78 @@
         </div>
       </div>
       <div id="history-list-container" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: HƯỚNG DẪN CÀI ĐẶT APP (PWA) ==================== -->
+  <div id="modal-install-guide" class="no-print fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="modal-install-title">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto border border-slate-200">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-200 sticky top-0 bg-white z-10">
+        <h2 id="modal-install-title" class="text-lg font-bold text-[#0F4C81] flex items-center gap-2">
+          📲 Cài đặt App lên Điện thoại &amp; Máy tính
+        </h2>
+        <button id="btn-close-install-guide" type="button" class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition" aria-label="Đóng cửa sổ">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 text-sm sm:text-base text-slate-700">
+        <!-- In-App Browser Warning (Zalo / Facebook / Messenger) -->
+        <div id="install-inapp-warning" class="hidden p-4 rounded-xl bg-red-50 border-2 border-red-300 text-red-900">
+          <div class="font-bold text-base mb-1">⚠️ Bạn đang mở link bên trong Zalo / Facebook!</div>
+          <p class="text-sm leading-relaxed mb-2">
+            Trình duyệt bên trong Zalo/Messenger <strong>không cho phép cài đặt App</strong>. Hãy mở đường link này bằng <strong>Chrome</strong> (trên Android) hoặc <strong>Safari</strong> (trên iPhone):
+          </p>
+          <ul class="list-disc pl-5 text-sm space-y-1">
+            <li><strong>Android:</strong> Nhấn dấu <strong>⋮</strong> (góc trên phải) &rarr; chọn <strong>"Mở bằng Chrome"</strong>.</li>
+            <li><strong>iPhone:</strong> Nhấn biểu tượng <strong>la bàn / Chia sẻ</strong> &rarr; chọn <strong>"Mở bằng Safari"</strong>.</li>
+          </ul>
+        </div>
+
+        <p class="text-sm text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200">
+          Ứng dụng chạy chuẩn <strong>PWA (Web App)</strong> nên <strong>không cần tải file APK hay lên App Store</strong> — cài trực tiếp ra màn hình chính trong 5 giây và dùng được Tab Tính toán khi mất mạng.
+        </p>
+
+        <!-- Native Install CTA (visible only when beforeinstallprompt is ready) -->
+        <div id="install-native-action" class="hidden">
+          <button id="btn-trigger-native-install" type="button" class="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-[#0F4C81] to-[#0D9488] text-white font-bold text-base shadow-md hover:opacity-95 transition">
+            ⬇️ Nhấn vào đây để Cài đặt App ngay
+          </button>
+        </div>
+
+        <!-- iPhone / iPad Guide -->
+        <div id="guide-ios-card" class="p-4 rounded-xl border-2 border-slate-200 bg-white space-y-2">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-[#0F4C81] text-base">🍎 Trên iPhone / iPad (dùng Safari)</h3>
+            <span id="badge-ios-device" class="hidden px-2 py-0.5 rounded-full bg-[#0F4C81] text-white text-xs font-bold">Thiết bị của bạn</span>
+          </div>
+          <ol class="list-decimal pl-5 space-y-1.5 text-sm">
+            <li>Mở đường link này bằng trình duyệt <strong>Safari</strong>.</li>
+            <li>Nhấn nút <strong>Chia sẻ (ô vuông có mũi tên hướng lên ⬆️)</strong> ở thanh công cụ phía dưới màn hình.</li>
+            <li>Kéo xuống chọn <strong>"Thêm vào MH chính" (Add to Home Screen)</strong> &rarr; nhấn <strong>"Thêm" (Add)</strong>.</li>
+          </ol>
+        </div>
+
+        <!-- Android Guide -->
+        <div id="guide-android-card" class="p-4 rounded-xl border-2 border-slate-200 bg-white space-y-2">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-[#0F766E] text-base">🤖 Trên điện thoại Android (dùng Chrome)</h3>
+            <span id="badge-android-device" class="hidden px-2 py-0.5 rounded-full bg-[#0D9488] text-white text-xs font-bold">Thiết bị của bạn</span>
+          </div>
+          <ol class="list-decimal pl-5 space-y-1.5 text-sm">
+            <li>Mở đường link này bằng trình duyệt <strong>Google Chrome</strong>.</li>
+            <li>Nhấn dấu <strong>3 chấm (⋮)</strong> ở góc trên bên phải thanh địa chỉ.</li>
+            <li>Chọn <strong>"Thêm vào màn hình chính"</strong> hoặc <strong>"Cài đặt ứng dụng"</strong> &rarr; nhấn <strong>"Cài đặt"</strong>.</li>
+          </ol>
+        </div>
+
+        <!-- Copy Link Helper -->
+        <div class="pt-1 flex flex-wrap items-center gap-2">
+          <button id="btn-copy-app-url" type="button" class="flex-1 py-3 px-4 rounded-xl bg-[#EBF4FA] hover:bg-[#0F4C81] text-[#0F4C81] hover:text-white font-bold text-sm border border-[#0F4C81]/25 transition">
+            📋 Sao chép đường link để dán sang Chrome / Safari
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 

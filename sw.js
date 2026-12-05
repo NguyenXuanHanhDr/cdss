@@ -3,7 +3,7 @@
    Hỗ trợ cài đặt PWA & chạy ngoại tuyến Tab 3 (Tính toán Lâm sàng)
    ============================================================ */
 
-const CACHE_NAME = 'cdss-troly-lamsang-v2';
+const CACHE_NAME = 'cdss-troly-lamsang-v3';
 const APP_SHELL = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ const APP_SHELL = [
   './app.js',
   './manifest.json',
   './icons/icon.svg',
+  './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];
