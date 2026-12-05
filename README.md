@@ -2,7 +2,7 @@
 
 > **Hệ thống Hỗ trợ Quyết định Lâm sàng (CDSS) — Phát triển bởi Dr Xuân Hạnh**
 >
-> 🌐 **Truy cập trực tuyến (GitHub Pages):** https://nguyenxuanhanhdr.github.io/TroLyLamSang_CDSS/
+> 🌐 **Truy cập trực tuyến (GitHub Pages):** https://nguyenxuanhanhdr.github.io/cdss/
 
 Ứng dụng Web đa nền tảng chuẩn **PWA (Progressive Web App)** giúp bác sĩ, dược sĩ và nhân viên y tế hội chẩn nhanh ca bệnh đa chuyên khoa, tra cứu dược thư – phác đồ điều trị cập nhật và sử dụng bộ công cụ tính toán lâm sàng hoạt động ngoại tuyến (offline).
 

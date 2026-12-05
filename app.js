@@ -1636,7 +1636,7 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
 
     $('btn-copy-app-url')?.addEventListener('click', () => {
       const shareUrl = location.protocol === 'file:'
-        ? 'https://nguyenxuanhanhdr.github.io/TroLyLamSang_CDSS/'
+        ? 'https://nguyenxuanhanhdr.github.io/cdss/'
         : location.href.split('#')[0];
       copyTextToClipboard(shareUrl, 'Đã sao chép link ứng dụng! Hãy dán vào Chrome hoặc Safari.');
     });
