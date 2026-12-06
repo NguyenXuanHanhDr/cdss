@@ -10,11 +10,13 @@
   const STORAGE = {
     API_KEY: 'cdss_gemini_api_key',
     MODEL: 'cdss_gemini_model',
+    DISCOVERED_MODELS: 'cdss_discovered_models',
+    RESOLVED_MODEL: 'cdss_resolved_model',
     HISTORY: 'cdss_case_history',
     FONT_SIZE: 'cdss_font_size'
   };
 
-  const DEFAULT_MODEL = 'gemini-2.5-flash';
+  const DEFAULT_MODEL = 'auto';
   const MAX_HISTORY_ITEMS = 50;
 
   // ==================== APPLICATION STATE ====================
@@ -107,12 +109,82 @@
   }
 
   // ==================== SETTINGS & API KEY MANAGEMENT ====================
+  function cleanApiKey(raw) {
+    return String(raw || '').replace(/\s+/g, '').trim();
+  }
+
   function getApiKey() {
-    return (localStorage.getItem(STORAGE.API_KEY) || '').trim();
+    return cleanApiKey(localStorage.getItem(STORAGE.API_KEY) || '');
   }
 
   function getModel() {
-    return localStorage.getItem(STORAGE.MODEL) || DEFAULT_MODEL;
+    const saved = localStorage.getItem(STORAGE.MODEL);
+    if (!saved) return DEFAULT_MODEL;
+    // Migrate legacy deprecated 2.5 defaults to auto so existing mobile users self-heal immediately
+    if (saved === 'gemini-2.5-flash' || saved === 'gemini-2.5-pro') {
+      const hasDiscovered = getCachedDiscoveredModels();
+      if (!hasDiscovered.some((m) => m.id === saved)) {
+        return DEFAULT_MODEL;
+      }
+    }
+    return saved;
+  }
+
+  function getCachedDiscoveredModels() {
+    try {
+      const raw = localStorage.getItem(STORAGE.DISCOVERED_MODELS);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveDiscoveredModels(models) {
+    try {
+      localStorage.setItem(STORAGE.DISCOVERED_MODELS, JSON.stringify(models));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  function populateModelDropdown(models = [], selectedValue = null) {
+    const sel = $('select-gemini-model');
+    if (!sel) return;
+    const targetVal = selectedValue !== null ? selectedValue : getModel();
+
+    const options = [
+      {
+        id: 'auto',
+        label: '✨ Tự động chọn mô hình Gemini tương thích tốt nhất (Khuyên dùng)'
+      }
+    ];
+
+    if (models.length > 0) {
+      models.forEach((m) => {
+        options.push({
+          id: m.id,
+          label: m.displayName && m.displayName !== m.id ? `${m.id} — ${m.displayName}` : m.id
+        });
+      });
+    } else {
+      options.push(
+        { id: 'gemini-flash-latest', label: 'gemini-flash-latest (Bản Flash mới nhất)' },
+        { id: 'gemini-pro-latest', label: 'gemini-pro-latest (Bản Pro chuyên sâu)' },
+        { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash (Nếu Key còn hỗ trợ)' },
+        { id: 'gemini-2.5-pro', label: 'gemini-2.5-pro (Nếu Key còn hỗ trợ)' }
+      );
+    }
+
+    sel.innerHTML = options
+      .map((o) => `<option value="${escapeHtml(o.id)}">${escapeHtml(o.label)}</option>`)
+      .join('');
+
+    if (options.some((o) => o.id === targetVal)) {
+      sel.value = targetVal;
+    } else {
+      sel.value = 'auto';
+    }
   }
 
   function updateApiStatusIndicator() {
@@ -120,8 +192,9 @@
     const hasKey = Boolean(getApiKey());
     if (!dot) return;
     if (hasKey) {
+      const activeModel = localStorage.getItem(STORAGE.RESOLVED_MODEL) || getModel();
       dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-emerald-300/40 shrink-0';
-      dot.title = `Đã cấu hình API Key (${getModel()})`;
+      dot.title = `Đã cấu hình API Key (${activeModel})`;
     } else {
       dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-amber-400/30 shrink-0';
       dot.title = 'Chưa cài đặt API Key';
@@ -131,7 +204,7 @@
   function openSettingsModal() {
     const modal = $('modal-settings');
     $('input-api-key').value = getApiKey();
-    $('select-gemini-model').value = getModel();
+    populateModelDropdown(getCachedDiscoveredModels(), getModel());
     const statusBox = $('settings-status-msg');
     statusBox.classList.add('hidden');
     modal.classList.remove('hidden');
@@ -154,23 +227,102 @@
     box.classList.remove('hidden');
   }
 
-  // ==================== GEMINI REST API CLIENT ====================
-  async function callGeminiAPI({ systemPrompt, userPrompt, overrideKey, overrideModel }) {
-    const apiKey = (overrideKey !== undefined ? overrideKey : getApiKey()).trim();
-    const model = overrideModel || getModel();
+  // ==================== GEMINI LIVE MODEL DISCOVERY & REST CLIENT ====================
+  function rankGeminiModel(id) {
+    const lower = id.toLowerCase();
+    // Higher score = preferred default for fast, reliable clinical text on both Free & Paid tiers
+    let score = 0;
 
-    if (!apiKey) {
-      throw new Error(
-        'Bạn chưa nhập Gemini API Key. Vui lòng nhấn nút "Cài đặt API Key" ở góc trên bên phải để cấu hình khóa miễn phí từ Google AI Studio.'
-      );
+    // Strong preference for Flash / Hydrogen / Lite fast tiers (highest free-tier quota & low latency)
+    if (lower === 'gemini-flash-latest') score += 120;
+    else if (lower.includes('flash') && !lower.includes('lite') && !lower.includes('exp') && !lower.includes('preview')) score += 110;
+    else if (lower.includes('flash') && !lower.includes('lite')) score += 95;
+    else if (lower.includes('hydrogen')) score += 92;
+    else if (lower.includes('flash-lite')) score += 85;
+    else if (lower === 'gemini-pro-latest') score += 75;
+    else if (lower.includes('pro') && !lower.includes('exp') && !lower.includes('preview')) score += 70;
+    else if (lower.includes('carbon') || lower.includes('neon') || lower.includes('argon')) score += 68;
+    else score += 50;
+
+    // Prefer newer major.minor generation numbers (e.g. 4.x > 3.8 > 3.0 > 2.5 > 2.0 > 1.5)
+    const verMatch = lower.match(/gemini-(\d+)(?:\.(\d+))?/);
+    if (verMatch) {
+      const major = parseInt(verMatch[1], 10) || 0;
+      const minor = parseInt(verMatch[2] || '0', 10) || 0;
+      score += major * 10 + minor;
     }
 
+    // Slightly deprioritize experimental / thinking-only / dated snapshots when stable aliases exist
+    if (lower.includes('exp')) score -= 18;
+    if (lower.includes('preview')) score -= 6;
+    if (/-\d{3}$/.test(lower) || /-\d{2}-\d{2}/.test(lower)) score -= 5;
+
+    return score;
+  }
+
+  async function fetchAvailableGeminiModels(apiKey) {
+    const key = cleanApiKey(apiKey);
+    if (!key) {
+      throw new Error('Bạn chưa nhập Gemini API Key.');
+    }
     if (!navigator.onLine) {
-      throw new Error(
-        'Thiết bị hiện đang mất kết nối mạng. Tính năng AI cần Internet, nhưng Tab 3 (Công cụ Tính toán Lâm sàng) vẫn hoạt động hoàn toàn ngoại tuyến.'
-      );
+      throw new Error('Thiết bị hiện đang mất kết nối mạng.');
     }
 
+    const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}&pageSize=100`;
+    let response;
+    try {
+      response = await fetch(url, { method: 'GET' });
+    } catch {
+      throw new Error('Không thể kết nối tới máy chủ Google Gemini để tải danh sách mô hình. Vui lòng kiểm tra Internet.');
+    }
+
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
+
+    if (!response.ok) {
+      const apiMsg = data?.error?.message || '';
+      if (response.status === 400 && /API_KEY_INVALID|API key not valid/i.test(apiMsg)) {
+        throw new Error('Gemini API Key không hợp lệ. Hãy kiểm tra xem bạn đã sao chép đủ ký tự khóa (bắt đầu bằng AIza...) tại Google AI Studio chưa.');
+      }
+      if (response.status === 401 || response.status === 403) {
+        throw new Error('API Key không có quyền truy cập hoặc đã bị vô hiệu hóa tại Google AI Studio.');
+      }
+      throw new Error(`Không thể tải danh sách mô hình (Mã ${response.status})${apiMsg ? ': ' + apiMsg : ''}`);
+    }
+
+    const rawModels = Array.isArray(data?.models) ? data.models : [];
+    const excludeRe = /(embedding|imagen|veo|tts|audio|image|live|robotics|computer-use|aqa|bisection|learnlm|gemma)/i;
+
+    const compatible = rawModels
+      .filter((m) => {
+        const name = (m.name || '').replace(/^models\//, '');
+        const methods = Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+        return (
+          name.startsWith('gemini-') &&
+          methods.includes('generateContent') &&
+          !excludeRe.test(name)
+        );
+      })
+      .map((m) => ({
+        id: (m.name || '').replace(/^models\//, ''),
+        displayName: m.displayName || ''
+      }));
+
+    compatible.sort((a, b) => rankGeminiModel(b.id) - rankGeminiModel(a.id));
+
+    if (compatible.length > 0) {
+      saveDiscoveredModels(compatible);
+    }
+
+    return compatible;
+  }
+
+  async function requestGeminiGenerate({ apiKey, model, systemPrompt, userPrompt }) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
     const payload = {
@@ -197,49 +349,27 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-    } catch (_networkErr) {
-      throw new Error(
+    } catch {
+      const err = new Error(
         'Không thể kết nối tới máy chủ Google Gemini. Vui lòng kiểm tra lại kết nối Internet, tường lửa hoặc thử lại sau vài giây.'
       );
+      err.isNetwork = true;
+      throw err;
     }
 
     let data = null;
     try {
       data = await response.json();
-    } catch (_parseErr) {
+    } catch {
       data = null;
     }
 
     if (!response.ok) {
       const apiMsg = data?.error?.message || '';
-      if (response.status === 400 && /API_KEY_INVALID|API key not valid/i.test(apiMsg)) {
-        throw new Error(
-          'Gemini API Key không hợp lệ. Vui lòng kiểm tra lại xem bạn đã sao chép đúng chuỗi khóa (bắt đầu bằng AIza...) tại Google AI Studio chưa.'
-        );
-      }
-      if (response.status === 401 || response.status === 403) {
-        throw new Error(
-          'API Key không có quyền truy cập hoặc đã bị thu hồi. Vui lòng tạo lại khóa mới tại Google AI Studio.'
-        );
-      }
-      if (response.status === 404) {
-        throw new Error(
-          `Mô hình "${model}" hiện không khả dụng với API Key này. Vui lòng mở "Cài đặt API Key" và chuyển sang mô hình khác (ví dụ gemini-2.5-flash).`
-        );
-      }
-      if (response.status === 429) {
-        throw new Error(
-          'API Key của bạn đã tạm chạm hạn mức gọi miễn phí (Rate Limit). Vui lòng chờ 30–60 giây rồi thử lại, hoặc chọn model gemini-2.5-flash.'
-        );
-      }
-      if (response.status >= 500) {
-        throw new Error(
-          'Máy chủ Google Gemini đang tạm quá tải hoặc bảo trì. Vui lòng thử lại sau ít phút.'
-        );
-      }
-      throw new Error(
-        `Lỗi từ hệ thống Gemini (Mã ${response.status})${apiMsg ? ': ' + apiMsg : '. Vui lòng kiểm tra lại API Key và thử lại.'}`
-      );
+      const err = new Error(apiMsg || `HTTP ${response.status}`);
+      err.status = response.status;
+      err.apiMsg = apiMsg;
+      throw err;
     }
 
     const candidate = data?.candidates?.[0];
@@ -257,6 +387,113 @@
     }
 
     return text;
+  }
+
+  function formatFriendlyGeminiError(err, attemptedModel) {
+    if (err.isNetwork) return err.message;
+    const status = err.status;
+    const apiMsg = err.apiMsg || err.message || '';
+
+    if (status === 400 && /API_KEY_INVALID|API key not valid/i.test(apiMsg)) {
+      return 'Gemini API Key không hợp lệ. Vui lòng kiểm tra lại chuỗi khóa (bắt đầu bằng AIza...) tại Google AI Studio — chú ý không để thừa khoảng trắng khi dán trên điện thoại.';
+    }
+    if (status === 401 || status === 403) {
+      return `API Key không có quyền truy cập hoặc bị hạn chế theo khu vực/dự án (${apiMsg || 'HTTP ' + status}). Vui lòng kiểm tra lại khóa tại Google AI Studio.`;
+    }
+    if (status === 404) {
+      return `Mô hình "${attemptedModel}" đã cũ hoặc không còn khả dụng với API Key này. Vui lòng mở "Cài đặt API Key" → chọn "Tự động chọn mô hình" rồi bấm "Quét Model từ Key".`;
+    }
+    if (status === 429) {
+      return `API Key tạm vượt hạn mức miễn phí (Rate Limit) với mô hình "${attemptedModel}". Vui lòng đợi 30–60 giây rồi thử lại, hoặc chọn mô hình Flash khác trong Cài đặt API Key.`;
+    }
+    if (status >= 500) {
+      return 'Máy chủ Google Gemini đang tạm quá tải hoặc bảo trì. Vui lòng thử lại sau ít phút.';
+    }
+    return `Lỗi từ Google Gemini${status ? ' (Mã ' + status + ')' : ''}: ${apiMsg}`;
+  }
+
+  async function callGeminiAPI({ systemPrompt, userPrompt, overrideKey, overrideModel }) {
+    const apiKey = cleanApiKey(overrideKey !== undefined ? overrideKey : getApiKey());
+    const requestedModel = overrideModel || getModel();
+
+    if (!apiKey) {
+      throw new Error(
+        'Bạn chưa nhập Gemini API Key. Vui lòng nhấn nút "Cài đặt API Key" ở góc trên bên phải để cấu hình khóa miễn phí từ Google AI Studio.'
+      );
+    }
+
+    if (!navigator.onLine) {
+      throw new Error(
+        'Thiết bị hiện đang mất kết nối mạng. Tính năng AI cần Internet, nhưng Tab 3 (Công cụ Tính toán Lâm sàng) vẫn hoạt động hoàn toàn ngoại tuyến.'
+      );
+    }
+
+    // Build ordered candidate list so deprecated/unavailable models auto-fallback seamlessly
+    const candidates = [];
+    const addCandidate = (id) => {
+      if (id && id !== 'auto' && !candidates.includes(id)) candidates.push(id);
+    };
+
+    if (requestedModel !== 'auto') {
+      addCandidate(requestedModel);
+    } else {
+      const lastWorking = localStorage.getItem(STORAGE.RESOLVED_MODEL);
+      if (lastWorking) addCandidate(lastWorking);
+    }
+
+    // If no candidate yet (first time on 'auto'), discover live models from Google for this API Key
+    let discoveredList = null;
+    if (candidates.length === 0) {
+      discoveredList = await fetchAvailableGeminiModels(apiKey);
+      if (discoveredList.length === 0) {
+        throw new Error(
+          'API Key hợp lệ nhưng không tìm thấy mô hình Gemini tạo văn bản nào khả dụng trên tài khoản này. Vui lòng kiểm tra cấu hình Google AI Studio.'
+        );
+      }
+      populateModelDropdown(discoveredList, requestedModel);
+      discoveredList.slice(0, 4).forEach((m) => addCandidate(m.id));
+    }
+
+    let lastErr = null;
+    let lastModel = candidates[0];
+
+    for (let i = 0; i < candidates.length; i++) {
+      const model = candidates[i];
+      lastModel = model;
+      try {
+        const text = await requestGeminiGenerate({ apiKey, model, systemPrompt, userPrompt });
+        localStorage.setItem(STORAGE.RESOLVED_MODEL, model);
+        updateApiStatusIndicator();
+        if (i > 0) {
+          showToast(`Đã tự động chuyển sang mô hình tương thích: ${model}`, 'success');
+        }
+        return text;
+      } catch (err) {
+        lastErr = err;
+        // Stop immediately on invalid API key, auth error, or network offline
+        if (err.isNetwork || err.status === 401 || err.status === 403 || (err.status === 400 && /API_KEY_INVALID|API key not valid/i.test(err.apiMsg || ''))) {
+          throw new Error(formatFriendlyGeminiError(err, model));
+        }
+
+        // On model-not-found (404), unsupported/deprecated (400), or zero-quota model (429), discover live models once & try fallbacks
+        const isModelIssue =
+          err.status === 404 ||
+          err.status === 429 ||
+          (err.status === 400 && /not found|not supported|deprecated|invalid/i.test(err.apiMsg || ''));
+
+        if (isModelIssue && !discoveredList) {
+          try {
+            discoveredList = await fetchAvailableGeminiModels(apiKey);
+            populateModelDropdown(discoveredList, requestedModel === 'auto' ? 'auto' : discoveredList[0]?.id || 'auto');
+            discoveredList.slice(0, 5).forEach((m) => addCandidate(m.id));
+          } catch {
+            // Keep existing error if discovery also fails
+          }
+        }
+      }
+    }
+
+    throw new Error(formatFriendlyGeminiError(lastErr || new Error('Không tìm được mô hình khả dụng'), lastModel));
   }
 
   // ==================== MARKDOWN RENDERING & MEDICAL POST-PROCESSING ====================
@@ -1673,32 +1910,93 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
       inp.type = inp.type === 'password' ? 'text' : 'password';
     });
 
-    $('btn-save-settings').addEventListener('click', () => {
-      const key = $('input-api-key').value.trim();
-      const model = $('select-gemini-model').value;
+    $('btn-save-settings').addEventListener('click', async () => {
+      const key = cleanApiKey($('input-api-key').value);
+      const selectedModel = $('select-gemini-model').value || 'auto';
       if (!key) {
         showSettingsStatus('Vui lòng dán chuỗi Gemini API Key vào ô phía trên trước khi lưu.', true);
         return;
       }
+      $('input-api-key').value = key;
       localStorage.setItem(STORAGE.API_KEY, key);
-      localStorage.setItem(STORAGE.MODEL, model);
+      localStorage.setItem(STORAGE.MODEL, selectedModel);
+      localStorage.removeItem(STORAGE.RESOLVED_MODEL);
       updateApiStatusIndicator();
-      showSettingsStatus(`Đã lưu cấu hình thành công (Mô hình: ${model}).`, false);
-      showToast('Đã lưu Gemini API Key an toàn trên trình duyệt!', 'success');
-      setTimeout(closeSettingsModal, 750);
+
+      const btn = $('btn-save-settings');
+      btn.disabled = true;
+      btn.textContent = 'Đang đồng bộ Model...';
+
+      if (navigator.onLine) {
+        try {
+          const models = await fetchAvailableGeminiModels(key);
+          populateModelDropdown(models, selectedModel);
+          if (selectedModel === 'auto' && models[0]) {
+            localStorage.setItem(STORAGE.RESOLVED_MODEL, models[0].id);
+          }
+          updateApiStatusIndicator();
+          const activeName = selectedModel === 'auto' ? (models[0]?.id || 'Tự động') : selectedModel;
+          showSettingsStatus(
+            `✅ Đã lưu cấu hình thành công! Tìm thấy ${models.length} mô hình Gemini khả dụng (ưu tiên dùng: ${activeName}).`,
+            false
+          );
+          showToast(`Đã lưu API Key & tự động nhận diện ${models.length} mô hình Gemini!`, 'success');
+          setTimeout(closeSettingsModal, 900);
+        } catch (err) {
+          showSettingsStatus(`⚠️ Đã lưu Key nhưng chưa quét được danh sách Model: ${err.message}`, true);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Lưu cấu hình';
+        }
+      } else {
+        btn.disabled = false;
+        btn.textContent = 'Lưu cấu hình';
+        showSettingsStatus('Đã lưu API Key (đang ngoại tuyến, sẽ tự chọn mô hình khi có mạng).', false);
+        setTimeout(closeSettingsModal, 750);
+      }
+    });
+
+    $('btn-refresh-models')?.addEventListener('click', async () => {
+      const key = cleanApiKey($('input-api-key').value);
+      if (!key) {
+        showSettingsStatus('Vui lòng dán API Key trước khi quét danh sách mô hình.', true);
+        return;
+      }
+      const btn = $('btn-refresh-models');
+      btn.disabled = true;
+      btn.textContent = 'Đang quét...';
+      showSettingsStatus('Đang tải danh sách mô hình Gemini khả dụng cho API Key của bạn...', false);
+      try {
+        const models = await fetchAvailableGeminiModels(key);
+        if (!models.length) {
+          showSettingsStatus('Không tìm thấy mô hình Gemini tạo văn bản nào khả dụng với Key này.', true);
+        } else {
+          populateModelDropdown(models, 'auto');
+          showSettingsStatus(
+            `✅ Tìm thấy ${models.length} mô hình khả dụng! Đề xuất tốt nhất: ${models[0].id}. Hãy nhấn "Lưu cấu hình".`,
+            false
+          );
+        }
+      } catch (err) {
+        showSettingsStatus(`❌ ${err.message}`, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔄 Quét Model từ Key';
+      }
     });
 
     $('btn-test-api').addEventListener('click', async () => {
-      const key = $('input-api-key').value.trim();
-      const model = $('select-gemini-model').value;
+      const key = cleanApiKey($('input-api-key').value);
+      const model = $('select-gemini-model').value || 'auto';
       if (!key) {
         showSettingsStatus('Vui lòng nhập API Key để kiểm tra kết nối.', true);
         return;
       }
+      $('input-api-key').value = key;
       const btn = $('btn-test-api');
       btn.disabled = true;
       btn.textContent = 'Đang kiểm tra...';
-      showSettingsStatus('Đang gửi tín hiệu kiểm tra tới Google Gemini...', false);
+      showSettingsStatus('Đang quét mô hình tương thích và gửi tín hiệu kiểm tra tới Google Gemini...', false);
       try {
         await callGeminiAPI({
           systemPrompt: 'Trả lời ngắn gọn 1 câu xác nhận kết nối thành công bằng tiếng Việt.',
@@ -1706,7 +2004,8 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
           overrideKey: key,
           overrideModel: model
         });
-        showSettingsStatus(`✅ Kết nối thành công với mô hình ${model}! Bạn có thể nhấn "Lưu cấu hình".`, false);
+        const resolved = localStorage.getItem(STORAGE.RESOLVED_MODEL) || model;
+        showSettingsStatus(`✅ Kết nối thành công với mô hình "${resolved}"! Bạn có thể nhấn "Lưu cấu hình".`, false);
       } catch (err) {
         showSettingsStatus(`❌ ${err.message}`, true);
       } finally {
@@ -1717,7 +2016,10 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
 
     $('btn-clear-api').addEventListener('click', () => {
       localStorage.removeItem(STORAGE.API_KEY);
+      localStorage.removeItem(STORAGE.DISCOVERED_MODELS);
+      localStorage.removeItem(STORAGE.RESOLVED_MODEL);
       $('input-api-key').value = '';
+      populateModelDropdown([], 'auto');
       updateApiStatusIndicator();
       showSettingsStatus('Đã xóa API Key khỏi trình duyệt.', false);
       showToast('Đã xóa API Key khỏi thiết bị.', 'info');

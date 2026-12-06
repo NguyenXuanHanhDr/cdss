@@ -1059,12 +1059,21 @@
 
         <!-- Model Selection -->
         <div>
-          <label for="select-gemini-model" class="block text-sm font-bold text-slate-700 mb-1.5">Chọn mô hình AI Gemini</label>
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <label for="select-gemini-model" class="block text-sm font-bold text-slate-700">Chọn mô hình AI Gemini</label>
+            <button id="btn-refresh-models" type="button" class="text-xs font-bold text-[#0D9488] hover:text-[#0F4C81] bg-teal-50 hover:bg-teal-100 px-2.5 py-1 rounded-lg border border-teal-200 transition">
+              🔄 Quét Model từ Key
+            </button>
+          </div>
           <select id="select-gemini-model"
             class="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/20 outline-none text-base">
-            <option value="gemini-2.5-flash">gemini-2.5-flash (Mặc định — Nhanh, chuẩn xác, tiết kiệm hạn mức)</option>
-            <option value="gemini-2.5-pro">gemini-2.5-pro (Chuyên sâu — Biện luận ca bệnh đa chuyên khoa phức tạp)</option>
+            <option value="auto" selected>✨ Tự động chọn mô hình Gemini tương thích tốt nhất (Khuyên dùng)</option>
+            <option value="gemini-flash-latest">gemini-flash-latest (Bản Flash mới nhất)</option>
+            <option value="gemini-pro-latest">gemini-pro-latest (Bản Pro chuyên sâu)</option>
           </select>
+          <p class="text-xs text-slate-500 mt-1.5">
+            Hệ thống sẽ tự động dò các mô hình Gemini mới nhất đang bật cho API Key của bạn (không còn bị lỗi khi Google ngừng hỗ trợ bản cũ như 2.5).
+          </p>
         </div>
 
         <!-- Status message -->
