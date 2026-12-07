@@ -463,7 +463,7 @@
     });
   }
 
-  function compressImageFile(file, maxDimension = 1280, quality = 0.8) {
+  function compressImageFile(file, maxDimension = 960, quality = 0.72) {
     return new Promise((resolve, reject) => {
       const objectUrl = URL.createObjectURL(file);
       const img = new Image();
@@ -772,7 +772,7 @@
     });
   }
 
-  function buildGenerationConfig(model, maxOutputTokens, includeThinking = true) {
+  function buildGenerationConfig(model, maxOutputTokens, thinkingMode = 'minimal') {
     const speedMode = getSpeedMode();
     const lower = (model || '').toLowerCase();
     const config = {
@@ -781,11 +781,23 @@
       maxOutputTokens: maxOutputTokens || 3000
     };
 
-    if (includeThinking && (lower.includes('2.5') || lower.includes('flash') || lower.includes('pro'))) {
-      if (lower.includes('pro')) {
-        config.thinkingConfig = { thinkingBudget: speedMode === 'deep' ? 2048 : 512 };
-      } else {
-        config.thinkingConfig = { thinkingBudget: speedMode === 'deep' ? 1024 : 0 };
+    if (thinkingMode !== 'off') {
+      if (lower.includes('2.5')) {
+        // Legacy Gemini 2.5 uses thinkingBudget
+        if (lower.includes('pro')) {
+          config.thinkingConfig = { thinkingBudget: speedMode === 'deep' ? 1024 : 256 };
+        } else {
+          config.thinkingConfig = { thinkingBudget: speedMode === 'deep' ? 512 : 0 };
+        }
+      } else if (/gemini-(3|4)|flash|pro|hydrogen|carbon|neon|argon/i.test(lower)) {
+        // Gemini 3 / Gemini 4 / latest aliases use thinkingLevel ("MINIMAL" / "LOW") to avoid 60s+ internal thinking stalls
+        const level =
+          thinkingMode === 'low' || speedMode === 'deep'
+            ? 'LOW'
+            : lower.includes('pro')
+              ? 'LOW'
+              : 'MINIMAL';
+        config.thinkingConfig = { thinkingLevel: level };
       }
     }
     return config;
@@ -800,7 +812,8 @@
     maxOutputTokens = 3000,
     useSearch = false,
     signal,
-    onChunk
+    onChunk,
+    onStatus
   }) {
     const parts = [{ text: userPrompt }];
     for (const img of images) {
@@ -813,11 +826,10 @@
     }
 
     let enableSearch = Boolean(useSearch);
-    let enableThinking = true;
+    let thinkingMode = 'minimal'; // 'minimal' -> 'low' -> 'off'
     let useStreaming = true;
     let response = null;
 
-    // Helper: gắn AbortController cục bộ có timeout bảo vệ (tránh treo mãi SSE trên máy tính Windows có proxy/antivirus)
     const createAttemptController = (timeoutMs) => {
       const localCtrl = new AbortController();
       let timedOut = false;
@@ -840,8 +852,12 @@
       };
     };
 
-    // Tự động hạ cấp an toàn nếu model không hỗ trợ thinkingConfig, Google Search hoặc SSE streaming
-    for (let attempt = 0; attempt < 5; attempt++) {
+    const hasImages = images.length > 0;
+    const streamHeaderTimeoutMs = hasImages || enableSearch ? 18000 : 14000;
+    const jsonTimeoutMs = hasImages || enableSearch ? 26000 : 20000;
+
+    // Tự động hạ cấp an toàn: thinkingLevel ('minimal' -> 'low' -> 'off') -> Google Search -> non-streaming JSON
+    for (let attempt = 0; attempt < 6; attempt++) {
       const endpoint = useStreaming
         ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`
         : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -849,13 +865,13 @@
       const payload = {
         systemInstruction: { parts: [{ text: systemPrompt }] },
         contents: [{ role: 'user', parts }],
-        generationConfig: buildGenerationConfig(model, maxOutputTokens, enableThinking)
+        generationConfig: buildGenerationConfig(model, maxOutputTokens, thinkingMode)
       };
       if (enableSearch) {
         payload.tools = [{ googleSearch: {} }];
       }
 
-      const fetchGuard = createAttemptController(useStreaming ? 20000 : 45000);
+      const fetchGuard = createAttemptController(useStreaming ? streamHeaderTimeoutMs : jsonTimeoutMs);
       try {
         response = await fetch(endpoint, {
           method: 'POST',
@@ -868,13 +884,14 @@
         fetchGuard.cleanup();
         if (signal?.aborted) throw fetchErr;
         if (wasTimeout && useStreaming) {
-          // Proxy/Firewall trên Windows đôi khi giữ kết nối SSE — tự động chuyển sang JSON tiêu chuẩn
           useStreaming = false;
+          if (onStatus) onStatus(`Đang chuyển sang chế độ nhận nhanh hơn cho ${model}...`);
           continue;
         }
         if (wasTimeout) {
-          const err = new Error('Kết nối tới Google Gemini quá thời gian chờ. Vui lòng thử tắt mục "Tự động cập nhật tiến bộ Y Dược" hoặc thử lại.');
-          err.isNetwork = true;
+          const err = new Error(`Mô hình "${model}" phản hồi quá chậm (quá thời gian chờ).`);
+          err.isTimeout = true;
+          err.status = 504;
           throw err;
         }
         const err = new Error(
@@ -902,9 +919,12 @@
         throw err;
       }
 
-      // Thử tắt thinkingConfig TRƯỚC -> rồi mới tắt Google Search -> rồi chuyển non-streaming
-      if (response.status === 400 && enableThinking) {
-        enableThinking = false;
+      if (response.status === 400 && thinkingMode === 'minimal') {
+        thinkingMode = 'low';
+        continue;
+      }
+      if (response.status === 400 && thinkingMode === 'low') {
+        thinkingMode = 'off';
         continue;
       }
       if (response.status === 400 && enableSearch) {
@@ -928,7 +948,7 @@
       throw err;
     }
 
-    // Fallback non-streaming JSON (nếu trình duyệt/proxy không hỗ trợ ReadableStream)
+    // Fallback non-streaming JSON
     if (!useStreaming || !response.body || typeof response.body.getReader !== 'function') {
       const data = await response.json();
       const candidate = data?.candidates?.[0];
@@ -951,6 +971,7 @@
     let fullText = '';
     const sources = [];
     let lastFinishReason = '';
+    let gotFirstText = false;
 
     const processLine = (line) => {
       if (!line.startsWith('data:')) return;
@@ -965,6 +986,7 @@
         for (const p of chunkParts) {
           if (p.text && !p.thought) {
             fullText += p.text;
+            gotFirstText = true;
             added = true;
           }
         }
@@ -980,8 +1002,30 @@
       }
     };
 
+    // Guard SSE read loop so a stalled model thinking silently never hangs > 20s without failing over
+    const readWithWatchdog = (ms) =>
+      new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          reader.cancel().catch(() => {});
+          const err = new Error(`Mô hình "${model}" phản hồi chậm quá ${Math.round(ms / 1000)} giây.`);
+          err.isTimeout = true;
+          err.status = 504;
+          reject(err);
+        }, ms);
+        reader.read().then(
+          (res) => {
+            clearTimeout(timer);
+            resolve(res);
+          },
+          (err) => {
+            clearTimeout(timer);
+            reject(err);
+          }
+        );
+      });
+
     while (true) {
-      const { value, done } = await reader.read();
+      const { value, done } = await readWithWatchdog(gotFirstText ? 22000 : 20000);
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split(/\r?\n/);
@@ -1009,6 +1053,9 @@
 
   function formatFriendlyGeminiError(err, attemptedModel) {
     if (err.isNetwork) return err.message;
+    if (err.isTimeout) {
+      return `Máy chủ Google Gemini (${attemptedModel}) đang phản hồi quá chậm. Vui lòng bấm thử lại ngay (hệ thống sẽ tự chọn mô hình nhanh nhất).`;
+    }
     const status = err.status;
     const apiMsg = err.apiMsg || err.message || '';
 
@@ -1038,6 +1085,7 @@
     useSearch = false,
     signal,
     onChunk,
+    onStatus,
     overrideKey,
     overrideModel
   }) {
@@ -1056,7 +1104,7 @@
       );
     }
 
-    // Build ordered candidate list so deprecated/unavailable models auto-fallback seamlessly
+    // Build ordered candidate list so slow/503/deprecated models auto-failover seamlessly
     const candidates = [];
     const addCandidate = (id) => {
       if (id && id !== 'auto' && !candidates.includes(id)) candidates.push(id);
@@ -1069,7 +1117,13 @@
       if (lastWorking && !isLegacyRetiredModel(lastWorking)) addCandidate(lastWorking);
     }
 
-    // If no candidate yet (first time on 'auto'), discover live models from Google for this API Key
+    // Pre-populate fallback candidates from cached discovered list so failover takes 0ms extra!
+    const cachedModels = getCachedDiscoveredModels();
+    cachedModels
+      .filter((m) => !isLegacyRetiredModel(m.id))
+      .slice(0, 4)
+      .forEach((m) => addCandidate(m.id));
+
     let discoveredList = null;
     if (candidates.length === 0) {
       discoveredList = await fetchAvailableGeminiModels(apiKey);
@@ -1085,9 +1139,12 @@
     let lastErr = null;
     let lastModel = candidates[0];
 
-    for (let i = 0; i < candidates.length; i++) {
+    for (let i = 0; i < Math.min(candidates.length, 4); i++) {
       const model = candidates[i];
       lastModel = model;
+      if (i > 0 && onStatus) {
+        onStatus(`Mô hình trước đang bận, tự động chuyển sang ${model}...`);
+      }
       try {
         const result = await requestGeminiStream({
           apiKey,
@@ -1098,24 +1155,31 @@
           maxOutputTokens,
           useSearch,
           signal,
-          onChunk
+          onChunk,
+          onStatus
         });
         localStorage.setItem(STORAGE.RESOLVED_MODEL, model);
         updateApiStatusIndicator();
         if (i > 0) {
-          showToast(`Đã tự động chuyển sang mô hình tương thích: ${model}`, 'success');
+          showToast(`Đã tự động chuyển sang mô hình nhanh hơn: ${model}`, 'success');
         }
         return result;
       } catch (err) {
-        if (err?.name === 'AbortError') throw err;
+        if (err?.name === 'AbortError' && signal?.aborted) throw err;
         lastErr = err;
-        // Stop immediately on invalid API key, auth error, or network offline
+        // Stop immediately ONLY on real network drop, invalid API key, or auth error
         if (err.isNetwork || err.status === 401 || err.status === 403 || (err.status === 400 && /API_KEY_INVALID|API key not valid/i.test(err.apiMsg || ''))) {
           throw new Error(formatFriendlyGeminiError(err, model));
         }
 
-        // On ANY model-level error (400/404/410/429/500/503), discover live models once & try fallbacks automatically
-        const isModelIssue = err.status === 400 || err.status === 404 || err.status === 410 || err.status === 429 || err.status >= 500;
+        // On ANY model-level error (timeout / 400 / 404 / 410 / 429 / 500 / 503), failover immediately
+        const isModelIssue =
+          err.isTimeout ||
+          err.status === 400 ||
+          err.status === 404 ||
+          err.status === 410 ||
+          err.status === 429 ||
+          err.status >= 500;
 
         if (isModelIssue && !discoveredList) {
           try {
@@ -1594,7 +1658,11 @@ ${imgRule}
         maxOutputTokens: 3200,
         useSearch,
         signal: controller.signal,
-        onChunk: scheduleRender
+        onChunk: scheduleRender,
+        onStatus: (msg) => {
+          const t = $('consult-loading-title');
+          if (t) t.textContent = msg;
+        }
       });
       if (renderTimer) clearTimeout(renderTimer);
 
@@ -2006,7 +2074,11 @@ ${imgRule}
         maxOutputTokens: 2100,
         useSearch,
         signal: controller.signal,
-        onChunk: scheduleRender
+        onChunk: scheduleRender,
+        onStatus: (msg) => {
+          const t = $('lookup-loading-title');
+          if (t) t.textContent = msg;
+        }
       });
       if (renderTimer) clearTimeout(renderTimer);
 
@@ -2086,7 +2158,11 @@ ${imgRule}
         maxOutputTokens: 2400,
         useSearch,
         signal: controller.signal,
-        onChunk: scheduleRender
+        onChunk: scheduleRender,
+        onStatus: (msg) => {
+          const t = $('lookup-loading-title');
+          if (t) t.textContent = msg;
+        }
       });
       if (renderTimer) clearTimeout(renderTimer);
 
