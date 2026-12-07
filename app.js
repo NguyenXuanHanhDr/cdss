@@ -262,9 +262,9 @@
       else if (lower.includes('flash-lite')) score += 130;
       else score += 90;
     } else {
-      // Chế độ Nhanh (mặc định): ưu tiên alias ổn định & Flash-Lite / Flash (hạn mức miễn phí cao, ít 429/503, trả lời 3-8 giây)
-      if (lower === 'gemini-flash-latest') score += 215;
-      else if (lower === 'gemini-flash-lite-latest') score += 205;
+      // Chế độ Nhanh (mặc định): ưu tiên gemini-flash-lite-latest & flash-lite (phản hồi ~4-8 giây, hạn mức miễn phí cao nhất, ít 429/503)
+      if (lower === 'gemini-flash-lite-latest') score += 225;
+      else if (lower === 'gemini-flash-latest') score += 210;
       else if (lower.includes('flash-lite') && !lower.includes('exp') && !lower.includes('preview')) score += 185;
       else if (lower.includes('flash-lite')) score += 170;
       else if (lower.includes('flash') && !lower.includes('lite') && !lower.includes('exp') && !lower.includes('preview')) score += 150;
@@ -787,7 +787,7 @@
     const config = {
       temperature: 0.2,
       topP: 0.9,
-      maxOutputTokens: maxOutputTokens || 3000
+      maxOutputTokens: maxOutputTokens || 8192
     };
 
     if (thinkingMode !== 'off') {
@@ -818,7 +818,7 @@
     systemPrompt,
     userPrompt,
     images = [],
-    maxOutputTokens = 3000,
+    maxOutputTokens = 8192,
     useSearch = false,
     signal,
     onChunk,
@@ -1082,7 +1082,7 @@
     systemPrompt,
     userPrompt,
     images = [],
-    maxOutputTokens = 3000,
+    maxOutputTokens = 8192,
     useSearch = false,
     signal,
     onChunk,
@@ -1677,7 +1677,7 @@ ${imgRule}
         systemPrompt,
         userPrompt,
         images,
-        maxOutputTokens: 3200,
+        maxOutputTokens: 8192,
         useSearch,
         signal: controller.signal,
         onChunk: scheduleRender,
@@ -2093,7 +2093,7 @@ ${imgRule}
         systemPrompt: buildDrugSystemPrompt(filters, images.length),
         userPrompt,
         images,
-        maxOutputTokens: 2100,
+        maxOutputTokens: 8192,
         useSearch,
         signal: controller.signal,
         onChunk: scheduleRender,
@@ -2177,7 +2177,7 @@ ${imgRule}
         systemPrompt: buildDiseaseSystemPrompt(images.length),
         userPrompt,
         images,
-        maxOutputTokens: 2400,
+        maxOutputTokens: 8192,
         useSearch,
         signal: controller.signal,
         onChunk: scheduleRender,
