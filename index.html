@@ -293,18 +293,19 @@
                   Bấm <strong>Ctrl + V</strong> để dán ảnh từ Zalo/màn hình, kéo thả ảnh vào đây hoặc chụp trực tiếp:
                 </p>
                 <div class="flex flex-wrap justify-center gap-2">
-                  <label class="px-3 py-1.5 rounded-lg bg-white hover:bg-[#EBF4FA] text-[#0F4C81] border border-sky-300 text-xs sm:text-sm font-semibold cursor-pointer shadow-xs transition">
-                    🖼️ Chọn ảnh
-                    <input id="consult-image-input" type="file" accept="image/*" multiple class="hidden" />
+                  <label for="consult-image-input" class="px-3 py-2 rounded-lg bg-white hover:bg-[#EBF4FA] text-[#0F4C81] border border-sky-300 text-xs sm:text-sm font-semibold cursor-pointer shadow-xs transition">
+                    🖼️ Chọn ảnh / Thư viện
                   </label>
-                  <label class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs sm:text-sm font-semibold cursor-pointer shadow-xs transition">
+                  <input id="consult-image-input" type="file" accept="image/jpeg,image/png,image/webp,image/*" multiple class="ios-file-input" />
+                  <label for="consult-camera-input" class="px-3 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs sm:text-sm font-semibold cursor-pointer shadow-xs transition">
                     📷 Chụp ảnh
-                    <input id="consult-camera-input" type="file" accept="image/*" capture="environment" class="hidden" />
                   </label>
-                  <button id="btn-paste-consult-img" type="button" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs sm:text-sm font-semibold cursor-pointer transition">
+                  <input id="consult-camera-input" type="file" accept="image/*" capture="environment" class="ios-file-input" />
+                  <button id="btn-paste-consult-img" type="button" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs sm:text-sm font-semibold cursor-pointer transition">
                     📋 Dán ảnh
                   </button>
                 </div>
+                <div id="consult-ios-paste-box" contenteditable="true" inputmode="none" data-paste-target="consult" data-placeholder="📱 Trên iPhone: Chạm giữ vào khung này → bấm Dán (Paste) để dán ảnh từ Zalo/Ảnh" class="ios-paste-box mt-2.5"></div>
                 <div id="consult-image-preview" class="hidden mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-left"></div>
               </div>
             </div>
@@ -488,18 +489,19 @@
                   📸 Dán (<strong>Ctrl+V</strong>) hoặc chụp ảnh vỉ thuốc, hộp thuốc, đơn thuốc (tối đa 3 ảnh)
                 </p>
                 <div class="flex flex-wrap justify-center gap-2">
-                  <label class="px-3 py-1.5 rounded-lg bg-white hover:bg-teal-100 text-[#0F766E] border border-teal-300 text-xs font-semibold cursor-pointer transition">
-                    🖼️ Chọn ảnh
-                    <input id="drug-image-input" type="file" accept="image/*" multiple class="hidden" />
+                  <label for="drug-image-input" class="px-3 py-2 rounded-lg bg-white hover:bg-teal-100 text-[#0F766E] border border-teal-300 text-xs font-semibold cursor-pointer transition">
+                    🖼️ Chọn ảnh / Thư viện
                   </label>
-                  <label class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold cursor-pointer transition">
+                  <input id="drug-image-input" type="file" accept="image/jpeg,image/png,image/webp,image/*" multiple class="ios-file-input" />
+                  <label for="drug-camera-input" class="px-3 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold cursor-pointer transition">
                     📷 Chụp vỉ / đơn thuốc
-                    <input id="drug-camera-input" type="file" accept="image/*" capture="environment" class="hidden" />
                   </label>
-                  <button id="btn-paste-drug-img" type="button" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-semibold cursor-pointer transition">
+                  <input id="drug-camera-input" type="file" accept="image/*" capture="environment" class="ios-file-input" />
+                  <button id="btn-paste-drug-img" type="button" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-semibold cursor-pointer transition">
                     📋 Dán ảnh
                   </button>
                 </div>
+                <div id="drug-ios-paste-box" contenteditable="true" inputmode="none" data-paste-target="drug" data-placeholder="📱 Trên iPhone: Chạm giữ vào đây → bấm Dán để dán ảnh vỉ/đơn thuốc" class="ios-paste-box mt-2"></div>
                 <div id="drug-image-preview" class="hidden mt-3 grid grid-cols-3 gap-2 text-left"></div>
               </div>
 
@@ -566,18 +568,19 @@
                   📸 Dán (<strong>Ctrl+V</strong>) hoặc chụp ảnh phiếu xét nghiệm / giấy ra viện (tối đa 3 ảnh)
                 </p>
                 <div class="flex flex-wrap justify-center gap-2">
-                  <label class="px-3 py-1.5 rounded-lg bg-white hover:bg-[#EBF4FA] text-[#0F4C81] border border-sky-300 text-xs font-semibold cursor-pointer transition">
-                    🖼️ Chọn ảnh
-                    <input id="disease-image-input" type="file" accept="image/*" multiple class="hidden" />
+                  <label for="disease-image-input" class="px-3 py-2 rounded-lg bg-white hover:bg-[#EBF4FA] text-[#0F4C81] border border-sky-300 text-xs font-semibold cursor-pointer transition">
+                    🖼️ Chọn ảnh / Thư viện
                   </label>
-                  <label class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold cursor-pointer transition">
+                  <input id="disease-image-input" type="file" accept="image/jpeg,image/png,image/webp,image/*" multiple class="ios-file-input" />
+                  <label for="disease-camera-input" class="px-3 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold cursor-pointer transition">
                     📷 Chụp phiếu
-                    <input id="disease-camera-input" type="file" accept="image/*" capture="environment" class="hidden" />
                   </label>
-                  <button id="btn-paste-disease-img" type="button" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-semibold cursor-pointer transition">
+                  <input id="disease-camera-input" type="file" accept="image/*" capture="environment" class="ios-file-input" />
+                  <button id="btn-paste-disease-img" type="button" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-semibold cursor-pointer transition">
                     📋 Dán ảnh
                   </button>
                 </div>
+                <div id="disease-ios-paste-box" contenteditable="true" inputmode="none" data-paste-target="disease" data-placeholder="📱 Trên iPhone: Chạm giữ vào đây → bấm Dán để dán ảnh phiếu kết quả" class="ios-paste-box mt-2"></div>
                 <div id="disease-image-preview" class="hidden mt-3 grid grid-cols-3 gap-2 text-left"></div>
               </div>
 

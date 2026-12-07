@@ -133,15 +133,18 @@
     return cleanApiKey(localStorage.getItem(STORAGE.API_KEY) || '');
   }
 
+  function isLegacyRetiredModel(id) {
+    return /^gemini-(1\.0|1\.5|2\.0|2\.5)-/i.test(String(id || ''));
+  }
+
   function getModel() {
     const saved = localStorage.getItem(STORAGE.MODEL);
-    if (!saved) return DEFAULT_MODEL;
-    // Migrate legacy deprecated 2.5 defaults to auto so existing mobile users self-heal immediately
-    if (saved === 'gemini-2.5-flash' || saved === 'gemini-2.5-pro') {
-      const hasDiscovered = getCachedDiscoveredModels();
-      if (!hasDiscovered.some((m) => m.id === saved)) {
-        return DEFAULT_MODEL;
+    if (!saved || isLegacyRetiredModel(saved)) {
+      if (saved && isLegacyRetiredModel(saved)) {
+        localStorage.setItem(STORAGE.MODEL, DEFAULT_MODEL);
+        localStorage.removeItem(STORAGE.RESOLVED_MODEL);
       }
+      return DEFAULT_MODEL;
     }
     return saved;
   }
@@ -186,9 +189,7 @@
     } else {
       options.push(
         { id: 'gemini-flash-latest', label: 'gemini-flash-latest (Bản Flash mới nhất)' },
-        { id: 'gemini-pro-latest', label: 'gemini-pro-latest (Bản Pro chuyên sâu)' },
-        { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash (Nếu Key còn hỗ trợ)' },
-        { id: 'gemini-2.5-pro', label: 'gemini-2.5-pro (Nếu Key còn hỗ trợ)' }
+        { id: 'gemini-pro-latest', label: 'gemini-pro-latest (Bản Pro chuyên sâu)' }
       );
     }
 
@@ -269,6 +270,9 @@
       const minor = parseInt(verMatch[2] || '0', 10) || 0;
       score += major * 10 + minor;
     }
+
+    // Strongly deprioritize retired / legacy 1.x, 2.0, 2.5 models so 'auto' always prefers active newer models
+    if (isLegacyRetiredModel(lower)) score -= 220;
 
     // Slightly deprioritize experimental / thinking-only / dated snapshots when stable aliases exist
     if (lower.includes('exp')) score -= 18;
@@ -419,65 +423,99 @@
       </div>`;
   }
 
-  // ==================== MULTIMODAL IMAGE ATTACHMENT (PASTE / CAMERA / DROP) ====================
-  function compressImageFile(file, maxDimension = 1280, quality = 0.8) {
+  // ==================== MULTIMODAL IMAGE ATTACHMENT (iOS / ANDROID / PC) ====================
+  function isLikelyImageFile(file) {
+    if (!file) return false;
+    if (file.type && file.type.startsWith('image/')) return true;
+    const name = String(file.name || '').toLowerCase();
+    return /\.(jpe?g|png|webp|gif|heic|heif|bmp|avif)$/.test(name);
+  }
+
+  function guessMimeType(file) {
+    if (file.type && file.type.startsWith('image/')) return file.type;
+    const name = String(file.name || '').toLowerCase();
+    if (name.endsWith('.png')) return 'image/png';
+    if (name.endsWith('.webp')) return 'image/webp';
+    if (name.endsWith('.heic')) return 'image/heic';
+    if (name.endsWith('.heif')) return 'image/heif';
+    return 'image/jpeg';
+  }
+
+  function readFileAsRawBase64(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(new Error('Không thể đọc tệp ảnh.'));
-      reader.onload = (e) => {
-        const origDataUrl = e.target.result;
-        const img = new Image();
-        img.onload = () => {
-          let { width, height } = img;
-          if (width > maxDimension || height > maxDimension) {
-            if (width >= height) {
-              height = Math.round((height * maxDimension) / width);
-              width = maxDimension;
-            } else {
-              width = Math.round((width * maxDimension) / height);
-              height = maxDimension;
-            }
-          }
-          try {
-            const canvas = document.createElement('canvas');
-            canvas.width = width;
-            canvas.height = height;
-            const ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#FFFFFF';
-            ctx.fillRect(0, 0, width, height);
-            ctx.drawImage(img, 0, 0, width, height);
-            const dataUrl = canvas.toDataURL('image/jpeg', quality);
-            const base64 = dataUrl.split(',')[1];
-            resolve({
-              mimeType: 'image/jpeg',
-              base64,
-              dataUrl,
-              sizeKB: Math.round((base64.length * 3) / 4 / 1024)
-            });
-          } catch {
-            const base64 = origDataUrl.split(',')[1];
-            resolve({
-              mimeType: file.type || 'image/jpeg',
-              base64,
-              dataUrl: origDataUrl,
-              sizeKB: Math.round((base64.length * 3) / 4 / 1024)
-            });
-          }
-        };
-        img.onerror = () => reject(new Error('Định dạng ảnh không hợp lệ.'));
-        img.src = origDataUrl;
+      reader.onload = () => {
+        const dataUrl = String(reader.result || '');
+        const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
+        if (!base64) {
+          reject(new Error('Dữ liệu ảnh trống.'));
+          return;
+        }
+        resolve({
+          mimeType: guessMimeType(file),
+          base64,
+          dataUrl,
+          sizeKB: Math.round((base64.length * 3) / 4 / 1024)
+        });
       };
       reader.readAsDataURL(file);
+    });
+  }
+
+  function compressImageFile(file, maxDimension = 1280, quality = 0.8) {
+    return new Promise((resolve, reject) => {
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDimension || height > maxDimension) {
+          if (width >= height) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          } else {
+            width = Math.round((width * maxDimension) / height);
+            height = maxDimension;
+          }
+        }
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+          const dataUrl = canvas.toDataURL('image/jpeg', quality);
+          URL.revokeObjectURL(objectUrl);
+          const base64 = dataUrl.split(',')[1];
+          resolve({
+            mimeType: 'image/jpeg',
+            base64,
+            dataUrl,
+            sizeKB: Math.round((base64.length * 3) / 4 / 1024)
+          });
+        } catch {
+          URL.revokeObjectURL(objectUrl);
+          readFileAsRawBase64(file).then(resolve).catch(reject);
+        }
+      };
+      img.onerror = () => {
+        // iPhone HEIC/HEIF fallback: gửi nguyên bản base64 (Gemini hỗ trợ trực tiếp HEIC/HEIF)
+        URL.revokeObjectURL(objectUrl);
+        readFileAsRawBase64(file).then(resolve).catch(reject);
+      };
+      img.src = objectUrl;
     });
   }
 
   async function handleImageFiles(fileList, target) {
     const max = MAX_IMAGES[target] || 3;
     const current = state.attachedImages[target];
-    const validFiles = Array.from(fileList || []).filter((f) => f.type && f.type.startsWith('image/'));
+    const validFiles = Array.from(fileList || []).filter(isLikelyImageFile);
 
     if (!validFiles.length) {
-      showToast('Vui lòng chọn đúng tệp hình ảnh (JPG, PNG, WebP...).', 'warning');
+      showToast('Vui lòng chọn đúng tệp hình ảnh (JPG, PNG, HEIC, WebP...).', 'warning');
       return;
     }
 
@@ -503,7 +541,7 @@
         });
         added++;
       } catch (err) {
-        showToast(`Không thể xử lý ảnh "${file.name}": ${err.message}`, 'error');
+        showToast(`Không thể xử lý ảnh "${file.name || 'chụp'}": ${err.message}`, 'error');
       }
     }
 
@@ -609,12 +647,51 @@
     });
   }
 
+  function extractClipboardImages(clipboardData) {
+    const files = [];
+    if (clipboardData?.items) {
+      for (const item of clipboardData.items) {
+        if (item.type && item.type.startsWith('image/')) {
+          const f = item.getAsFile();
+          if (f) files.push(f);
+        }
+      }
+    }
+    if (!files.length && clipboardData?.files?.length) {
+      for (const f of clipboardData.files) {
+        if (isLikelyImageFile(f)) files.push(f);
+      }
+    }
+    return files;
+  }
+
+  async function handleIosPasteBoxContent(box, target) {
+    const imgs = Array.from(box.querySelectorAll('img'));
+    const files = [];
+    for (const imgEl of imgs) {
+      const src = imgEl.getAttribute('src') || '';
+      if (src.startsWith('data:image/') || src.startsWith('blob:')) {
+        try {
+          const res = await fetch(src);
+          const blob = await res.blob();
+          files.push(new File([blob], `iphone-dan-${Date.now()}.jpg`, { type: blob.type || 'image/jpeg' }));
+        } catch {
+          // ignore
+        }
+      }
+    }
+    box.innerHTML = '';
+    if (files.length) {
+      await handleImageFiles(files, target);
+    }
+  }
+
   function initImageControls() {
     [
-      { target: 'consult', zone: 'consult-drop-zone', file: 'consult-image-input', cam: 'consult-camera-input', pasteBtn: 'btn-paste-consult-img' },
-      { target: 'drug', zone: 'drug-drop-zone', file: 'drug-image-input', cam: 'drug-camera-input', pasteBtn: 'btn-paste-drug-img' },
-      { target: 'disease', zone: 'disease-drop-zone', file: 'disease-image-input', cam: 'disease-camera-input', pasteBtn: 'btn-paste-disease-img' }
-    ].forEach(({ target, zone, file, cam, pasteBtn }) => {
+      { target: 'consult', zone: 'consult-drop-zone', file: 'consult-image-input', cam: 'consult-camera-input', pasteBtn: 'btn-paste-consult-img', iosPaste: 'consult-ios-paste-box' },
+      { target: 'drug', zone: 'drug-drop-zone', file: 'drug-image-input', cam: 'drug-camera-input', pasteBtn: 'btn-paste-drug-img', iosPaste: 'drug-ios-paste-box' },
+      { target: 'disease', zone: 'disease-drop-zone', file: 'disease-image-input', cam: 'disease-camera-input', pasteBtn: 'btn-paste-disease-img', iosPaste: 'disease-ios-paste-box' }
+    ].forEach(({ target, zone, file, cam, pasteBtn, iosPaste }) => {
       initDropZone(zone, target);
       $(file)?.addEventListener('change', (e) => {
         if (e.target.files?.length) handleImageFiles(e.target.files, target);
@@ -625,20 +702,35 @@
         e.target.value = '';
       });
       $(pasteBtn)?.addEventListener('click', () => pasteImageFromClipboard(target));
+
+      // iPhone touch-and-hold Paste Box (bắt cả ClipboardEvent lẫn <img> nội tuyến iOS WebKit)
+      const box = $(iosPaste);
+      if (box) {
+        box.addEventListener('paste', (e) => {
+          const files = extractClipboardImages(e.clipboardData);
+          if (files.length) {
+            e.preventDefault();
+            e.stopPropagation();
+            box.innerHTML = '';
+            handleImageFiles(files, target);
+          } else {
+            setTimeout(() => handleIosPasteBoxContent(box, target), 60);
+          }
+        });
+        box.addEventListener('input', () => {
+          if (box.querySelector('img')) {
+            handleIosPasteBoxContent(box, target);
+          } else if (box.textContent.trim()) {
+            box.innerHTML = '';
+          }
+        });
+      }
     });
 
     // Global Ctrl+V paste support across Tab 1 and Tab 2
     document.addEventListener('paste', (event) => {
-      const items = event.clipboardData?.items;
-      if (!items || !items.length) return;
-      const imageFiles = [];
-      for (const item of items) {
-        if (item.type && item.type.startsWith('image/')) {
-          const f = item.getAsFile();
-          if (f) imageFiles.push(f);
-        }
-      }
-      if (!imageFiles.length) return;
+      const files = extractClipboardImages(event.clipboardData);
+      if (!files.length) return;
 
       let target = null;
       if (state.activeTab === 'consult') target = 'consult';
@@ -646,7 +738,7 @@
 
       if (target) {
         event.preventDefault();
-        handleImageFiles(imageFiles, target);
+        handleImageFiles(files, target);
       }
     });
   }
@@ -681,8 +773,6 @@
     signal,
     onChunk
   }) {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
-
     const parts = [{ text: userPrompt }];
     for (const img of images) {
       parts.push({
@@ -695,9 +785,15 @@
 
     let enableSearch = Boolean(useSearch);
     let enableThinking = true;
+    let useStreaming = true;
     let response = null;
 
-    for (let attempt = 0; attempt < 3; attempt++) {
+    // Tự động hạ cấp an toàn nếu model không hỗ trợ Google Search, thinkingConfig hoặc SSE streaming
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const endpoint = useStreaming
+        ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`
+        : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
       const payload = {
         systemInstruction: { parts: [{ text: systemPrompt }] },
         contents: [{ role: 'user', parts }],
@@ -733,12 +829,24 @@
       }
       const apiMsg = data?.error?.message || '';
 
-      if (response.status === 400 && enableSearch && /search|tool|grounding/i.test(apiMsg)) {
+      if (response.status === 400 && /API_KEY_INVALID|API key not valid/i.test(apiMsg)) {
+        const err = new Error(apiMsg);
+        err.status = 400;
+        err.apiMsg = apiMsg;
+        throw err;
+      }
+
+      // Thử tắt Google Search -> tắt thinkingConfig -> chuyển sang non-streaming trước khi báo lỗi model
+      if (response.status === 400 && enableSearch) {
         enableSearch = false;
         continue;
       }
-      if (response.status === 400 && enableThinking && /thinking/i.test(apiMsg)) {
+      if (response.status === 400 && enableThinking) {
         enableThinking = false;
+        continue;
+      }
+      if ((response.status === 400 || response.status === 405) && useStreaming) {
+        useStreaming = false;
         continue;
       }
 
@@ -752,6 +860,23 @@
       const err = new Error('Không thể nhận phản hồi từ mô hình Gemini.');
       err.status = response?.status || 500;
       throw err;
+    }
+
+    // Fallback non-streaming JSON (nếu trình duyệt/proxy không hỗ trợ ReadableStream)
+    if (!useStreaming || !response.body || typeof response.body.getReader !== 'function') {
+      const data = await response.json();
+      const candidate = data?.candidates?.[0];
+      const text = (candidate?.content?.parts || [])
+        .filter((p) => p.text && !p.thought)
+        .map((p) => p.text)
+        .join('')
+        .trim();
+      const sources = (candidate?.groundingMetadata?.groundingChunks || [])
+        .filter((c) => c.web?.uri)
+        .map((c) => ({ uri: c.web.uri, title: c.web.title || c.web.uri }));
+      if (!text) throw new Error('Hệ thống AI trả về phản hồi trống. Vui lòng thử lại.');
+      if (onChunk) onChunk(text);
+      return { text, sources, usedWebSearch: enableSearch };
     }
 
     const reader = response.body.getReader();
@@ -871,11 +996,11 @@
       if (id && id !== 'auto' && !candidates.includes(id)) candidates.push(id);
     };
 
-    if (requestedModel !== 'auto') {
+    if (requestedModel !== 'auto' && !isLegacyRetiredModel(requestedModel)) {
       addCandidate(requestedModel);
     } else {
       const lastWorking = localStorage.getItem(STORAGE.RESOLVED_MODEL);
-      if (lastWorking) addCandidate(lastWorking);
+      if (lastWorking && !isLegacyRetiredModel(lastWorking)) addCandidate(lastWorking);
     }
 
     // If no candidate yet (first time on 'auto'), discover live models from Google for this API Key
@@ -923,11 +1048,8 @@
           throw new Error(formatFriendlyGeminiError(err, model));
         }
 
-        // On model-not-found (404), unsupported/deprecated (400), or zero-quota model (429), discover live models once & try fallbacks
-        const isModelIssue =
-          err.status === 404 ||
-          err.status === 429 ||
-          (err.status === 400 && /not found|not supported|deprecated|invalid/i.test(err.apiMsg || ''));
+        // On ANY model-level error (400/404/410/429/500/503), discover live models once & try fallbacks automatically
+        const isModelIssue = err.status === 400 || err.status === 404 || err.status === 410 || err.status === 429 || err.status >= 500;
 
         if (isModelIssue && !discoveredList) {
           try {
