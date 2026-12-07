@@ -924,11 +924,7 @@
         throw err;
       }
 
-      if (response.status === 400 && thinkingMode === 'minimal') {
-        thinkingMode = 'low';
-        continue;
-      }
-      if (response.status === 400 && thinkingMode === 'low') {
+      if (response.status === 400 && thinkingMode !== 'off') {
         thinkingMode = 'off';
         continue;
       }
@@ -1124,14 +1120,11 @@
       if (lastWorking && !isLegacyRetiredModel(lastWorking)) addCandidate(lastWorking);
     }
 
-    // Re-rank cached models using latest ranking (prioritizing gemini-flash-latest & flash-lite)
+    // Re-rank cached models using latest ranking (prioritizing gemini-flash-latest & flash-lite, keeping legacy as ultimate last resort if 3.x hits 429)
     const cachedModels = [...getCachedDiscoveredModels()].sort(
       (a, b) => rankGeminiModel(b.id) - rankGeminiModel(a.id)
     );
-    cachedModels
-      .filter((m) => !isLegacyRetiredModel(m.id))
-      .slice(0, 6)
-      .forEach((m) => addCandidate(m.id));
+    cachedModels.slice(0, 10).forEach((m) => addCandidate(m.id));
 
     let discoveredList = null;
     if (rawCandidates.length === 0) {
@@ -1142,7 +1135,7 @@
         );
       }
       populateModelDropdown(discoveredList, requestedModel);
-      discoveredList.slice(0, 6).forEach((m) => addCandidate(m.id));
+      discoveredList.slice(0, 10).forEach((m) => addCandidate(m.id));
     }
 
     // Ưu tiên các model KHÔNG đang bị cooldown (429/503/chậm) lên trước
@@ -1154,7 +1147,7 @@
     let lastErr = null;
     let lastModel = candidates[0];
 
-    for (let i = 0; i < Math.min(candidates.length, 6); i++) {
+    for (let i = 0; i < Math.min(candidates.length, 10); i++) {
       const model = candidates[i];
       lastModel = model;
       if (i > 0 && onStatus) {
@@ -1206,7 +1199,7 @@
           try {
             discoveredList = await fetchAvailableGeminiModels(apiKey);
             populateModelDropdown(discoveredList, requestedModel === 'auto' ? 'auto' : discoveredList[0]?.id || 'auto');
-            discoveredList.slice(0, 6).forEach((m) => {
+            discoveredList.slice(0, 10).forEach((m) => {
               if (!candidates.includes(m.id)) candidates.push(m.id);
             });
           } catch {
