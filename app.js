@@ -44,6 +44,7 @@
       consult: null,
       lookup: null
     },
+    modelCooldownUntil: {}, // { [modelId]: timestampMs } — bỏ qua ngay model vừa báo 429/503/quá chậm trong 60s
     currentCase: null, // { id, timestamp, mode, modeLabel, patient, markdown, isUpdated }
     currentLookup: null, // { type, query, filters, markdown }
     deferredInstallPrompt: null,
@@ -249,35 +250,43 @@
   // ==================== GEMINI LIVE MODEL DISCOVERY & REST CLIENT ====================
   function rankGeminiModel(id) {
     const lower = id.toLowerCase();
-    // Higher score = preferred default for fast, reliable clinical text on both Free & Paid tiers
+    const speedMode = getSpeedMode();
     let score = 0;
 
-    // Strong preference for Flash / Hydrogen / Lite fast tiers (highest free-tier quota & low latency)
-    if (lower === 'gemini-flash-latest') score += 120;
-    else if (lower.includes('flash') && !lower.includes('lite') && !lower.includes('exp') && !lower.includes('preview')) score += 110;
-    else if (lower.includes('flash') && !lower.includes('lite')) score += 95;
-    else if (lower.includes('hydrogen')) score += 92;
-    else if (lower.includes('flash-lite')) score += 85;
-    else if (lower === 'gemini-pro-latest') score += 75;
-    else if (lower.includes('pro') && !lower.includes('exp') && !lower.includes('preview')) score += 70;
-    else if (lower.includes('carbon') || lower.includes('neon') || lower.includes('argon')) score += 68;
-    else score += 50;
+    if (speedMode === 'deep') {
+      if (lower === 'gemini-pro-latest') score += 210;
+      else if (lower.includes('pro') && !lower.includes('exp') && !lower.includes('preview')) score += 175;
+      else if (lower === 'gemini-flash-latest') score += 165;
+      else if (lower.includes('flash') && !lower.includes('lite')) score += 150;
+      else if (lower.includes('carbon') || lower.includes('neon') || lower.includes('argon')) score += 145;
+      else if (lower.includes('flash-lite')) score += 130;
+      else score += 90;
+    } else {
+      // Chế độ Nhanh (mặc định): ưu tiên alias ổn định & Flash-Lite / Flash (hạn mức miễn phí cao, ít 429/503, trả lời 3-8 giây)
+      if (lower === 'gemini-flash-latest') score += 215;
+      else if (lower === 'gemini-flash-lite-latest') score += 205;
+      else if (lower.includes('flash-lite') && !lower.includes('exp') && !lower.includes('preview')) score += 185;
+      else if (lower.includes('flash-lite')) score += 170;
+      else if (lower.includes('flash') && !lower.includes('lite') && !lower.includes('exp') && !lower.includes('preview')) score += 150;
+      else if (lower.includes('hydrogen')) score += 145;
+      else if (lower.includes('flash')) score += 135;
+      else if (lower === 'gemini-pro-latest') score += 110;
+      else if (lower.includes('pro') && !lower.includes('exp') && !lower.includes('preview')) score += 100;
+      else if (lower.includes('carbon') || lower.includes('neon') || lower.includes('argon')) score += 95;
+      else score += 70;
+    }
 
-    // Prefer newer major.minor generation numbers (e.g. 4.x > 3.8 > 3.0 > 2.5 > 2.0 > 1.5)
     const verMatch = lower.match(/gemini-(\d+)(?:\.(\d+))?/);
     if (verMatch) {
       const major = parseInt(verMatch[1], 10) || 0;
       const minor = parseInt(verMatch[2] || '0', 10) || 0;
-      score += major * 10 + minor;
+      score += major * 6 + minor;
     }
 
-    // Strongly deprioritize retired / legacy 1.x, 2.0, 2.5 models so 'auto' always prefers active newer models
-    if (isLegacyRetiredModel(lower)) score -= 220;
-
-    // Slightly deprioritize experimental / thinking-only / dated snapshots when stable aliases exist
+    if (isLegacyRetiredModel(lower)) score -= 240;
     if (lower.includes('exp')) score -= 18;
-    if (lower.includes('preview')) score -= 6;
-    if (/-\d{3}$/.test(lower) || /-\d{2}-\d{2}/.test(lower)) score -= 5;
+    if (lower.includes('preview')) score -= 8;
+    if (/-\d{3}$/.test(lower) || /-\d{2}-\d{2}/.test(lower)) score -= 6;
 
     return score;
   }
@@ -827,8 +836,7 @@
 
     let enableSearch = Boolean(useSearch);
     let thinkingMode = 'minimal'; // 'minimal' -> 'low' -> 'off'
-    // Nếu mạng/proxy của thiết bị từng giữ kết nối SSE chậm, tự ưu tiên JSON trực tiếp để không mất thêm 7-14s chờ SSE
-    let useStreaming = sessionStorage.getItem('cdss_prefer_json') !== '1';
+    let useStreaming = true;
     let response = null;
 
     const createAttemptController = (timeoutMs) => {
@@ -854,11 +862,11 @@
     };
 
     const hasImages = images.length > 0;
-    const streamHeaderTimeoutMs = hasImages || enableSearch ? 9500 : 6500;
-    const jsonTimeoutMs = hasImages || enableSearch ? 30000 : 25000;
+    const streamHeaderTimeoutMs = hasImages || enableSearch ? 22000 : 18000;
+    const jsonTimeoutMs = hasImages || enableSearch ? 32000 : 26000;
 
     // Tự động hạ cấp an toàn: thinkingLevel ('minimal' -> 'low' -> 'off') -> Google Search -> non-streaming JSON
-    for (let attempt = 0; attempt < 6; attempt++) {
+    for (let attempt = 0; attempt < 5; attempt++) {
       const endpoint = useStreaming
         ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`
         : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -884,18 +892,9 @@
         const wasTimeout = fetchGuard.isTimedOut();
         fetchGuard.cleanup();
         if (signal?.aborted) throw fetchErr;
-        if (wasTimeout && useStreaming) {
-          useStreaming = false;
-          try {
-            sessionStorage.setItem('cdss_prefer_json', '1');
-          } catch {
-            // ignore
-          }
-          if (onStatus) onStatus(`Đang chuyển sang chế độ nhận nhanh trực tiếp cho ${model}...`);
-          continue;
-        }
         if (wasTimeout) {
-          const err = new Error(`Mô hình "${model}" phản hồi quá chậm (quá thời gian chờ).`);
+          // Không gọi lặp lại cùng 1 model đang bị chậm (tránh tốn >60s & đốt hạn mức 429) — chuyển ngay sang model nhanh hơn
+          const err = new Error(`Mô hình "${model}" phản hồi quá chậm (quá ${Math.round((useStreaming ? streamHeaderTimeoutMs : jsonTimeoutMs) / 1000)} giây).`);
           err.isTimeout = true;
           err.status = 504;
           throw err;
@@ -1110,10 +1109,12 @@
       );
     }
 
-    // Build ordered candidate list so slow/503/deprecated models auto-failover seamlessly
-    const candidates = [];
+    // Build ordered candidate list so slow/503/429/deprecated models auto-failover seamlessly
+    const now = Date.now();
+    const isCooledDown = (id) => (state.modelCooldownUntil[id] || 0) > now;
+    const rawCandidates = [];
     const addCandidate = (id) => {
-      if (id && id !== 'auto' && !candidates.includes(id)) candidates.push(id);
+      if (id && id !== 'auto' && !rawCandidates.includes(id)) rawCandidates.push(id);
     };
 
     if (requestedModel !== 'auto' && !isLegacyRetiredModel(requestedModel)) {
@@ -1123,15 +1124,17 @@
       if (lastWorking && !isLegacyRetiredModel(lastWorking)) addCandidate(lastWorking);
     }
 
-    // Pre-populate fallback candidates from cached discovered list so failover takes 0ms extra!
-    const cachedModels = getCachedDiscoveredModels();
+    // Re-rank cached models using latest ranking (prioritizing gemini-flash-latest & flash-lite)
+    const cachedModels = [...getCachedDiscoveredModels()].sort(
+      (a, b) => rankGeminiModel(b.id) - rankGeminiModel(a.id)
+    );
     cachedModels
       .filter((m) => !isLegacyRetiredModel(m.id))
-      .slice(0, 4)
+      .slice(0, 6)
       .forEach((m) => addCandidate(m.id));
 
     let discoveredList = null;
-    if (candidates.length === 0) {
+    if (rawCandidates.length === 0) {
       discoveredList = await fetchAvailableGeminiModels(apiKey);
       if (discoveredList.length === 0) {
         throw new Error(
@@ -1139,17 +1142,23 @@
         );
       }
       populateModelDropdown(discoveredList, requestedModel);
-      discoveredList.slice(0, 4).forEach((m) => addCandidate(m.id));
+      discoveredList.slice(0, 6).forEach((m) => addCandidate(m.id));
     }
+
+    // Ưu tiên các model KHÔNG đang bị cooldown (429/503/chậm) lên trước
+    const candidates = [
+      ...rawCandidates.filter((id) => !isCooledDown(id)),
+      ...rawCandidates.filter((id) => isCooledDown(id))
+    ];
 
     let lastErr = null;
     let lastModel = candidates[0];
 
-    for (let i = 0; i < Math.min(candidates.length, 4); i++) {
+    for (let i = 0; i < Math.min(candidates.length, 6); i++) {
       const model = candidates[i];
       lastModel = model;
       if (i > 0 && onStatus) {
-        onStatus(`Mô hình trước đang bận, tự động chuyển sang ${model}...`);
+        onStatus(`Mô hình trước đang bận/giới hạn, đang chuyển nhanh sang ${model}...`);
       }
       try {
         const result = await requestGeminiStream({
@@ -1164,6 +1173,7 @@
           onChunk,
           onStatus
         });
+        delete state.modelCooldownUntil[model];
         localStorage.setItem(STORAGE.RESOLVED_MODEL, model);
         updateApiStatusIndicator();
         if (i > 0) {
@@ -1176,6 +1186,11 @@
         // Stop immediately ONLY on real network drop, invalid API key, or auth error
         if (err.isNetwork || err.status === 401 || err.status === 403 || (err.status === 400 && /API_KEY_INVALID|API key not valid/i.test(err.apiMsg || ''))) {
           throw new Error(formatFriendlyGeminiError(err, model));
+        }
+
+        // Đặt cooldown 60 giây cho model vừa báo 429/503/quá chậm để lần bấm sau bỏ qua ngay
+        if (err.isTimeout || err.status === 429 || err.status >= 500) {
+          state.modelCooldownUntil[model] = Date.now() + 60000;
         }
 
         // On ANY model-level error (timeout / 400 / 404 / 410 / 429 / 500 / 503), failover immediately
@@ -1191,7 +1206,9 @@
           try {
             discoveredList = await fetchAvailableGeminiModels(apiKey);
             populateModelDropdown(discoveredList, requestedModel === 'auto' ? 'auto' : discoveredList[0]?.id || 'auto');
-            discoveredList.slice(0, 5).forEach((m) => addCandidate(m.id));
+            discoveredList.slice(0, 6).forEach((m) => {
+              if (!candidates.includes(m.id)) candidates.push(m.id);
+            });
           } catch {
             // Keep existing error if discovery also fails
           }
