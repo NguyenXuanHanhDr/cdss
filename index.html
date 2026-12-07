@@ -144,6 +144,15 @@
           <span class="hidden sm:inline">Tính toán Lâm sàng</span>
         </button>
       </nav>
+
+      <!-- Live Medical Updates Toggle Bar -->
+      <div class="pb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm border-t border-slate-100 pt-2">
+        <label class="inline-flex items-center gap-2 cursor-pointer select-none text-slate-700 font-semibold" title="Tự động đối chiếu tiến bộ y dược và tiêu chuẩn chẩn đoán mới nhất từ Bộ Y tế VN, WHO, ESC, ADA, GOLD, KDIGO...">
+          <input id="toggle-live-guidelines" type="checkbox" checked class="w-4 h-4 accent-[#0D9488] cursor-pointer" />
+          <span>🌐 Tự động cập nhật tiến bộ Y Dược &amp; Tiêu chuẩn mới (VN &amp; Quốc tế)</span>
+        </label>
+        <span class="text-xs text-slate-500 hidden md:inline">⚡ Phản hồi trực tiếp từng dòng (Streaming) • Hỗ trợ dán ảnh <kbd class="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded text-[11px]">Ctrl+V</kbd></span>
+      </div>
     </div>
   </header>
 
@@ -271,6 +280,35 @@
                 class="w-full px-3.5 py-3 rounded-xl border border-slate-300 bg-white focus:border-[#0D9488] focus:ring-2 focus:ring-[#0D9488]/20 outline-none transition resize-y"></textarea>
             </div>
 
+            <!-- Group 4: Ảnh chụp Phiếu XN / CĐHA / Đơn thuốc / Vỉ hộp thuốc -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="block text-sm font-bold text-slate-800">
+                  4. 📸 Ảnh chụp Phiếu XN / Đơn thuốc / Vỉ hộp thuốc
+                </label>
+                <span class="text-xs text-slate-500">Tối đa 4 ảnh</span>
+              </div>
+              <div id="consult-drop-zone" class="img-drop-zone border-2 border-dashed border-sky-300 bg-sky-50/50 hover:bg-sky-50 rounded-xl p-3.5 text-center transition">
+                <p class="text-xs sm:text-sm text-slate-600 mb-2.5">
+                  Bấm <strong>Ctrl + V</strong> để dán ảnh từ Zalo/màn hình, kéo thả ảnh vào đây hoặc chụp trực tiếp:
+                </p>
+                <div class="flex flex-wrap justify-center gap-2">
+                  <label class="px-3 py-1.5 rounded-lg bg-white hover:bg-[#EBF4FA] text-[#0F4C81] border border-sky-300 text-xs sm:text-sm font-semibold cursor-pointer shadow-xs transition">
+                    🖼️ Chọn ảnh
+                    <input id="consult-image-input" type="file" accept="image/*" multiple class="hidden" />
+                  </label>
+                  <label class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs sm:text-sm font-semibold cursor-pointer shadow-xs transition">
+                    📷 Chụp ảnh
+                    <input id="consult-camera-input" type="file" accept="image/*" capture="environment" class="hidden" />
+                  </label>
+                  <button id="btn-paste-consult-img" type="button" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs sm:text-sm font-semibold cursor-pointer transition">
+                    📋 Dán ảnh
+                  </button>
+                </div>
+                <div id="consult-image-preview" class="hidden mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-left"></div>
+              </div>
+            </div>
+
             <!-- Live Mode Indicator -->
             <div id="mode-indicator" class="rounded-xl px-4 py-3 text-sm font-medium bg-slate-100 text-slate-600 border border-slate-200 flex items-start gap-2.5">
               <svg class="w-5 h-5 shrink-0 mt-0.5 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
@@ -350,11 +388,18 @@
             </div>
           </div>
 
-          <!-- Loading State -->
-          <div id="consult-loading-state" class="no-print hidden flex-1 flex-col items-center justify-center text-center py-14">
-            <div class="medical-spinner mb-4"></div>
-            <h3 id="consult-loading-title" class="text-lg font-bold text-[#0F4C81]">Đang biện luận lâm sàng...</h3>
-            <p class="text-slate-500 text-sm mt-1">Hệ thống đang đối chiếu triệu chứng, cận lâm sàng và khuyến cáo điều trị.</p>
+          <!-- Loading / Streaming Status Bar -->
+          <div id="consult-loading-state" class="no-print hidden items-center justify-between gap-3 p-4 mb-4 rounded-xl bg-[#EBF4FA] border border-[#0F4C81]/25">
+            <div class="flex items-center gap-3">
+              <div class="medical-spinner-sm shrink-0"></div>
+              <div>
+                <h3 id="consult-loading-title" class="text-sm sm:text-base font-bold text-[#0F4C81]">Đang biện luận lâm sàng...</h3>
+                <p id="consult-timer" class="text-xs text-slate-600 mt-0.5">0.0 giây</p>
+              </div>
+            </div>
+            <button id="btn-abort-consult" type="button" class="px-3 py-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-semibold text-xs sm:text-sm cursor-pointer transition shrink-0">
+              ⏹ Dừng
+            </button>
           </div>
 
           <!-- Error Box -->
@@ -373,6 +418,9 @@
 
           <!-- Rendered Markdown Result -->
           <article id="consult-result-content" class="clinical-prose hidden"></article>
+
+          <!-- Online Grounding Sources -->
+          <div id="consult-sources-box" class="hidden mt-5 pt-4 border-t border-slate-200 text-xs sm:text-sm"></div>
 
           <!-- Mode B 2-Step Interactive Follow-up Box -->
           <div id="mode-b-followup-box" class="no-print hidden mt-6 p-5 rounded-2xl bg-gradient-to-br from-teal-50 to-sky-50 border-2 border-[#0D9488]/40 shadow-sm">
@@ -428,10 +476,31 @@
 
             <form id="drug-lookup-form" class="space-y-4">
               <div>
-                <label for="drug-query" class="block text-sm font-bold text-slate-700 mb-1.5">Tên thuốc / Hoạt chất</label>
-                <input id="drug-query" type="text" required
+                <label for="drug-query" class="block text-sm font-bold text-slate-700 mb-1.5">Tên thuốc / Hoạt chất <span class="font-normal text-slate-500">(hoặc chỉ dán/chụp ảnh bên dưới)</span></label>
+                <input id="drug-query" type="text"
                   placeholder="VD: Metformin, Augmentin, Amlodipine, Furosemide..."
                   class="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/20 outline-none text-base transition" />
+              </div>
+
+              <!-- Dán / Chụp ảnh vỉ thuốc, hộp thuốc, đơn thuốc -->
+              <div id="drug-drop-zone" class="img-drop-zone border-2 border-dashed border-teal-300 bg-teal-50/40 hover:bg-teal-50/70 rounded-xl p-3 text-center transition">
+                <p class="text-xs font-semibold text-teal-900 mb-2">
+                  📸 Dán (<strong>Ctrl+V</strong>) hoặc chụp ảnh vỉ thuốc, hộp thuốc, đơn thuốc (tối đa 3 ảnh)
+                </p>
+                <div class="flex flex-wrap justify-center gap-2">
+                  <label class="px-3 py-1.5 rounded-lg bg-white hover:bg-teal-100 text-[#0F766E] border border-teal-300 text-xs font-semibold cursor-pointer transition">
+                    🖼️ Chọn ảnh
+                    <input id="drug-image-input" type="file" accept="image/*" multiple class="hidden" />
+                  </label>
+                  <label class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold cursor-pointer transition">
+                    📷 Chụp vỉ / đơn thuốc
+                    <input id="drug-camera-input" type="file" accept="image/*" capture="environment" class="hidden" />
+                  </label>
+                  <button id="btn-paste-drug-img" type="button" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-semibold cursor-pointer transition">
+                    📋 Dán ảnh
+                  </button>
+                </div>
+                <div id="drug-image-preview" class="hidden mt-3 grid grid-cols-3 gap-2 text-left"></div>
               </div>
 
               <!-- Quick Drug Chips -->
@@ -485,10 +554,31 @@
 
             <form id="disease-lookup-form" class="space-y-4">
               <div>
-                <label for="disease-query" class="block text-sm font-bold text-slate-700 mb-1.5">Tên bệnh lý / Hội chứng</label>
-                <input id="disease-query" type="text" required
+                <label for="disease-query" class="block text-sm font-bold text-slate-700 mb-1.5">Tên bệnh lý / Hội chứng <span class="font-normal text-slate-500">(hoặc dán/chụp phiếu kết quả)</span></label>
+                <input id="disease-query" type="text"
                   placeholder="VD: Suy tim phân suất tống máu giảm, Viêm phổi cộng đồng..."
                   class="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white focus:border-[#0D9488] focus:ring-2 focus:ring-[#0D9488]/20 outline-none text-base transition" />
+              </div>
+
+              <!-- Dán / Chụp ảnh phiếu chẩn đoán / xét nghiệm -->
+              <div id="disease-drop-zone" class="img-drop-zone border-2 border-dashed border-sky-300 bg-sky-50/40 hover:bg-sky-50/70 rounded-xl p-3 text-center transition">
+                <p class="text-xs font-semibold text-[#0F4C81] mb-2">
+                  📸 Dán (<strong>Ctrl+V</strong>) hoặc chụp ảnh phiếu xét nghiệm / giấy ra viện (tối đa 3 ảnh)
+                </p>
+                <div class="flex flex-wrap justify-center gap-2">
+                  <label class="px-3 py-1.5 rounded-lg bg-white hover:bg-[#EBF4FA] text-[#0F4C81] border border-sky-300 text-xs font-semibold cursor-pointer transition">
+                    🖼️ Chọn ảnh
+                    <input id="disease-image-input" type="file" accept="image/*" multiple class="hidden" />
+                  </label>
+                  <label class="px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold cursor-pointer transition">
+                    📷 Chụp phiếu
+                    <input id="disease-camera-input" type="file" accept="image/*" capture="environment" class="hidden" />
+                  </label>
+                  <button id="btn-paste-disease-img" type="button" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-semibold cursor-pointer transition">
+                    📋 Dán ảnh
+                  </button>
+                </div>
+                <div id="disease-image-preview" class="hidden mt-3 grid grid-cols-3 gap-2 text-left"></div>
               </div>
 
               <div>
@@ -544,11 +634,18 @@
             </p>
           </div>
 
-          <!-- Loading State -->
-          <div id="lookup-loading-state" class="no-print hidden flex-1 flex-col items-center justify-center text-center py-14">
-            <div class="medical-spinner mb-4"></div>
-            <h3 id="lookup-loading-title" class="text-lg font-bold text-[#0F4C81]">Đang tra cứu dữ liệu y khoa...</h3>
-            <p class="text-slate-500 text-sm mt-1">Vui lòng đợi trong giây lát.</p>
+          <!-- Loading / Streaming Status Bar -->
+          <div id="lookup-loading-state" class="no-print hidden items-center justify-between gap-3 p-4 mb-4 rounded-xl bg-[#EBF4FA] border border-[#0F4C81]/25">
+            <div class="flex items-center gap-3">
+              <div class="medical-spinner-sm shrink-0"></div>
+              <div>
+                <h3 id="lookup-loading-title" class="text-sm sm:text-base font-bold text-[#0F4C81]">Đang tra cứu dữ liệu y khoa...</h3>
+                <p id="lookup-timer" class="text-xs text-slate-600 mt-0.5">0.0 giây</p>
+              </div>
+            </div>
+            <button id="btn-abort-lookup" type="button" class="px-3 py-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-semibold text-xs sm:text-sm cursor-pointer transition shrink-0">
+              ⏹ Dừng
+            </button>
           </div>
 
           <!-- Error Box -->
@@ -562,6 +659,9 @@
 
           <!-- Rendered Lookup Result -->
           <article id="lookup-result-content" class="clinical-prose hidden"></article>
+
+          <!-- Online Grounding Sources -->
+          <div id="lookup-sources-box" class="hidden mt-5 pt-4 border-t border-slate-200 text-xs sm:text-sm"></div>
 
           <!-- Mandatory Drug Disclaimer Note -->
           <div id="drug-mandatory-note" class="hidden mt-6 p-3.5 rounded-xl bg-slate-100 border border-slate-200 text-sm text-slate-600 italic">
@@ -1072,8 +1172,18 @@
             <option value="gemini-pro-latest">gemini-pro-latest (Bản Pro chuyên sâu)</option>
           </select>
           <p class="text-xs text-slate-500 mt-1.5">
-            Hệ thống sẽ tự động dò các mô hình Gemini mới nhất đang bật cho API Key của bạn (không còn bị lỗi khi Google ngừng hỗ trợ bản cũ như 2.5).
+            Hệ thống sẽ tự động dò các mô hình Gemini mới nhất đang bật cho API Key của bạn (không còn bị lỗi khi Google ngừng hỗ trợ bản cũ).
           </p>
+        </div>
+
+        <!-- Speed Mode Selection -->
+        <div>
+          <label for="select-speed-mode" class="block text-sm font-bold text-slate-700 mb-1.5">Chế độ tốc độ xử lý</label>
+          <select id="select-speed-mode"
+            class="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/20 outline-none text-base">
+            <option value="fast" selected>⚡ Ưu tiên Siêu tốc (Hiển thị trực tiếp từng dòng trong 3–10 giây)</option>
+            <option value="deep">🧠 Phân tích chuyên sâu (Suy luận kỹ hơn cho ca bệnh phức tạp)</option>
+          </select>
         </div>
 
         <!-- Status message -->

@@ -14,10 +14,11 @@
   - Tự động nhận diện **2 chế độ biện luận**:
     - **Chế độ A (Có triệu chứng lâm sàng):** Cảnh báo đỏ (Red Flags), Chẩn đoán sơ bộ, Chẩn đoán phân biệt và Phác đồ 3 trụ cột *(Dùng thuốc chuẩn INN – Dinh dưỡng điều trị – Nghỉ ngơi & Phục hồi chức năng)*.
     - **Chế độ B (Chỉ có Cận lâm sàng / Hình ảnh học):** Xuất **Phễu Biện luận Ngược 3 Tầng** và tích hợp ô **Tương tác Bước 2** (*Bổ sung triệu chứng vừa khai thác được* $\rightarrow$ *Cập nhật lại chẩn đoán*).
-  - Tích hợp sẵn **3 Ca bệnh mẫu (Demo nhanh)**, **Lưu lịch sử ca bệnh cục bộ**, **Sao chép phiếu** và **In / Xuất PDF khổ A4** sạch đẹp.
+  - Tích hợp sẵn **3 Ca bệnh mẫu (Demo nhanh)**, **dán (`Ctrl+V`) / chụp / tải ảnh** phiếu xét nghiệm, kết quả CĐHA, đơn thuốc, vỉ hộp thuốc (tối đa 4 ảnh, tự nén nhanh), **Lưu lịch sử ca bệnh cục bộ**, **Sao chép phiếu** và **In / Xuất PDF khổ A4** sạch đẹp.
 - **Tab 2 — Tra cứu nhanh Thuốc & Bệnh đơn lẻ:**
-  - **Tra cứu Thuốc (Chuẩn Dược thư):** Đầy đủ 6 trường thông tin bắt buộc + 3 nút lọc cảnh báo đối tượng đặc biệt (`Người cao tuổi >65t`, `Suy thận`, `Suy gan`) tự động tô đậm cảnh báo hiệu chỉnh liều.
-  - **Tra cứu Bệnh lý đơn lẻ:** Tóm tắt tiêu chuẩn chẩn đoán & phác đồ cập nhật (Bộ Y tế VN, WHO, ESC, ADA, GOLD, KDIGO...).
+  - **Tra cứu Thuốc (Chuẩn Dược thư):** Đầy đủ 6 trường thông tin bắt buộc + 3 nút lọc cảnh báo đối tượng đặc biệt (`Người cao tuổi >65t`, `Suy thận`, `Suy gan`) + **dán/chụp ảnh vỉ hộp thuốc hoặc đơn thuốc** để nhận diện hoạt chất và kiểm tra tương tác thuốc trong đơn.
+  - **Tra cứu Bệnh lý đơn lẻ:** Tóm tắt tiêu chuẩn chẩn đoán & phác đồ cập nhật (Bộ Y tế VN, WHO, ESC, ADA, GOLD, KDIGO...) hỗ trợ đọc ảnh phiếu kết quả/giấy ra viện.
+- **Tốc độ siêu nhanh (Streaming SSE) & Tự động cập nhật Y Dược mới:** Tối ưu `thinkingConfig`, hiển thị kết quả trực tiếp từng dòng chỉ sau vài giây kèm nút **Dừng**, và tích hợp **Google Search Grounding** để tự động đối chiếu tiến bộ Y Dược & tiêu chuẩn chẩn đoán mới nhất (VN & Quốc tế) kèm nguồn tham khảo bấm mở trực tiếp.
 - **Tab 3 — Công cụ Tính toán & Thang điểm Lâm sàng (100% Offline, không cần API Key):**
   - Tính **eGFR (CKD-EPI 2021)** hỗ trợ cả `µmol/L` và `mg/dL`, tự động phân giai đoạn bệnh thận mạn KDIGO (`G1`–`G5`).
   - Tính **BMI & Cân nặng lý tưởng** theo chuẩn **Châu Á – Thái Bình Dương (IDI & WPRO)**.

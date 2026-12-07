@@ -10,6 +10,8 @@
   const STORAGE = {
     API_KEY: 'cdss_gemini_api_key',
     MODEL: 'cdss_gemini_model',
+    SPEED_MODE: 'cdss_speed_mode',
+    LIVE_GUIDELINES: 'cdss_live_guidelines',
     DISCOVERED_MODELS: 'cdss_discovered_models',
     RESOLVED_MODEL: 'cdss_resolved_model',
     HISTORY: 'cdss_case_history',
@@ -18,6 +20,7 @@
 
   const DEFAULT_MODEL = 'auto';
   const MAX_HISTORY_ITEMS = 50;
+  const MAX_IMAGES = { consult: 4, drug: 3, disease: 3 };
 
   // ==================== APPLICATION STATE ====================
   const state = {
@@ -27,6 +30,19 @@
       elderly: false,
       renal: false,
       hepatic: false
+    },
+    attachedImages: {
+      consult: [],
+      drug: [],
+      disease: []
+    },
+    activeControllers: {
+      consult: null,
+      lookup: null
+    },
+    activeTimers: {
+      consult: null,
+      lookup: null
     },
     currentCase: null, // { id, timestamp, mode, modeLabel, patient, markdown, isUpdated }
     currentLookup: null, // { type, query, filters, markdown }
@@ -205,6 +221,8 @@
     const modal = $('modal-settings');
     $('input-api-key').value = getApiKey();
     populateModelDropdown(getCachedDiscoveredModels(), getModel());
+    const speedSel = $('select-speed-mode');
+    if (speedSel) speedSel.value = localStorage.getItem(STORAGE.SPEED_MODE) || 'fast';
     const statusBox = $('settings-status-msg');
     statusBox.classList.add('hidden');
     modal.classList.remove('hidden');
@@ -322,63 +340,472 @@
     return compatible;
   }
 
-  async function requestGeminiGenerate({ apiKey, model, systemPrompt, userPrompt }) {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  function isLiveGuidelinesEnabled() {
+    const toggle = $('toggle-live-guidelines');
+    return toggle ? toggle.checked : true;
+  }
 
-    const payload = {
-      systemInstruction: {
-        parts: [{ text: systemPrompt }]
-      },
-      contents: [
-        {
-          role: 'user',
-          parts: [{ text: userPrompt }]
-        }
-      ],
-      generationConfig: {
-        temperature: 0.25,
-        topP: 0.9,
-        maxOutputTokens: 8192
+  function getSpeedMode() {
+    return localStorage.getItem(STORAGE.SPEED_MODE) || 'fast';
+  }
+
+  function startRequestTimer(channel) {
+    stopRequestTimer(channel);
+    const start = performance.now();
+    const timerEl = $(`${channel}-timer`);
+    if (timerEl) timerEl.textContent = '0.0 giây';
+    state.activeTimers[channel] = setInterval(() => {
+      if (timerEl) timerEl.textContent = `${((performance.now() - start) / 1000).toFixed(1)} giây`;
+    }, 100);
+    return start;
+  }
+
+  function stopRequestTimer(channel) {
+    if (state.activeTimers[channel]) {
+      clearInterval(state.activeTimers[channel]);
+      state.activeTimers[channel] = null;
+    }
+  }
+
+  function abortActiveRequest(channel) {
+    if (state.activeControllers[channel]) {
+      state.activeControllers[channel].abort();
+      state.activeControllers[channel] = null;
+    }
+    stopRequestTimer(channel);
+  }
+
+  function renderGroundingSources(containerId, sources, elapsedSec, usedWebSearch) {
+    const el = $(containerId);
+    if (!el) return;
+    const unique = [];
+    const seen = new Set();
+    for (const s of sources || []) {
+      if (s?.uri && !seen.has(s.uri)) {
+        seen.add(s.uri);
+        unique.push(s);
       }
+    }
+
+    const timeNote = elapsedSec
+      ? `<span class="text-xs text-slate-500">⚡ Hoàn tất trong <strong>${elapsedSec} giây</strong>${usedWebSearch ? ' • Đã đối chiếu cập nhật Y Dược trực tuyến' : ''}</span>`
+      : '';
+
+    if (!unique.length) {
+      if (timeNote) {
+        el.classList.remove('hidden');
+        el.innerHTML = `<div class="flex items-center justify-between flex-wrap gap-2">${timeNote}</div>`;
+      } else {
+        el.classList.add('hidden');
+        el.innerHTML = '';
+      }
+      return;
+    }
+
+    el.classList.remove('hidden');
+    el.innerHTML = `
+      <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
+        <p class="font-bold text-[#0F4C81]">🌐 Nguồn cập nhật Y Dược &amp; Phác đồ trực tuyến:</p>
+        ${timeNote}
+      </div>
+      <div class="flex flex-wrap gap-2">
+        ${unique
+          .slice(0, 8)
+          .map(
+            (s) =>
+              `<a href="${escapeHtml(s.uri)}" target="_blank" rel="noopener noreferrer" class="source-chip">🔗 ${escapeHtml(s.title || s.uri)}</a>`
+          )
+          .join('')}
+      </div>`;
+  }
+
+  // ==================== MULTIMODAL IMAGE ATTACHMENT (PASTE / CAMERA / DROP) ====================
+  function compressImageFile(file, maxDimension = 1280, quality = 0.8) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Không thể đọc tệp ảnh.'));
+      reader.onload = (e) => {
+        const origDataUrl = e.target.result;
+        const img = new Image();
+        img.onload = () => {
+          let { width, height } = img;
+          if (width > maxDimension || height > maxDimension) {
+            if (width >= height) {
+              height = Math.round((height * maxDimension) / width);
+              width = maxDimension;
+            } else {
+              width = Math.round((width * maxDimension) / height);
+              height = maxDimension;
+            }
+          }
+          try {
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, width, height);
+            ctx.drawImage(img, 0, 0, width, height);
+            const dataUrl = canvas.toDataURL('image/jpeg', quality);
+            const base64 = dataUrl.split(',')[1];
+            resolve({
+              mimeType: 'image/jpeg',
+              base64,
+              dataUrl,
+              sizeKB: Math.round((base64.length * 3) / 4 / 1024)
+            });
+          } catch {
+            const base64 = origDataUrl.split(',')[1];
+            resolve({
+              mimeType: file.type || 'image/jpeg',
+              base64,
+              dataUrl: origDataUrl,
+              sizeKB: Math.round((base64.length * 3) / 4 / 1024)
+            });
+          }
+        };
+        img.onerror = () => reject(new Error('Định dạng ảnh không hợp lệ.'));
+        img.src = origDataUrl;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function handleImageFiles(fileList, target) {
+    const max = MAX_IMAGES[target] || 3;
+    const current = state.attachedImages[target];
+    const validFiles = Array.from(fileList || []).filter((f) => f.type && f.type.startsWith('image/'));
+
+    if (!validFiles.length) {
+      showToast('Vui lòng chọn đúng tệp hình ảnh (JPG, PNG, WebP...).', 'warning');
+      return;
+    }
+
+    const remaining = max - current.length;
+    if (remaining <= 0) {
+      showToast(`Đã đạt giới hạn tối đa ${max} ảnh. Hãy xóa bớt ảnh cũ trước khi thêm mới.`, 'warning');
+      return;
+    }
+
+    const toProcess = validFiles.slice(0, remaining);
+    if (validFiles.length > remaining) {
+      showToast(`Chỉ giữ lại ${remaining} ảnh đầu tiên (tối đa ${max} ảnh).`, 'info');
+    }
+
+    let added = 0;
+    for (const file of toProcess) {
+      try {
+        const processed = await compressImageFile(file);
+        current.push({
+          id: `img_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          name: file.name || `Ảnh ${current.length + 1}`,
+          ...processed
+        });
+        added++;
+      } catch (err) {
+        showToast(`Không thể xử lý ảnh "${file.name}": ${err.message}`, 'error');
+      }
+    }
+
+    if (added > 0) {
+      renderImagePreviews(target);
+      if (target === 'consult') updateModeIndicator();
+      showToast(`Đã thêm ${added} ảnh thành công!`, 'success');
+    }
+  }
+
+  function clearAttachedImages(target) {
+    state.attachedImages[target] = [];
+    renderImagePreviews(target);
+    if (target === 'consult') updateModeIndicator();
+  }
+
+  function renderImagePreviews(target) {
+    const container = $(`${target}-image-preview`);
+    if (!container) return;
+    const list = state.attachedImages[target];
+    if (!list.length) {
+      container.classList.add('hidden');
+      container.innerHTML = '';
+      return;
+    }
+
+    container.classList.remove('hidden');
+    container.innerHTML =
+      list
+        .map(
+          (img) => `
+        <div class="img-thumb-card shadow-xs">
+          <img src="${img.dataUrl}" alt="${escapeHtml(img.name)}" />
+          <button type="button" data-remove-img="${escapeHtml(img.id)}" title="Xóa ảnh này" class="absolute top-1 right-1 w-6 h-6 rounded-full bg-red-600/90 hover:bg-red-700 text-white text-xs font-bold flex items-center justify-center shadow cursor-pointer">×</button>
+          <div class="px-1.5 py-1 text-[11px] text-slate-600 truncate bg-white">${escapeHtml(img.name)} (${img.sizeKB} KB)</div>
+        </div>`
+        )
+        .join('') +
+      (list.length > 1
+        ? `<div class="col-span-full text-right">
+            <button type="button" data-clear-imgs="${target}" class="text-xs text-red-600 hover:underline font-semibold cursor-pointer">Xóa tất cả ảnh (${list.length})</button>
+          </div>`
+        : '');
+
+    container.querySelectorAll('[data-remove-img]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-remove-img');
+        state.attachedImages[target] = state.attachedImages[target].filter((img) => img.id !== id);
+        renderImagePreviews(target);
+        if (target === 'consult') updateModeIndicator();
+      });
+    });
+
+    const clearBtn = container.querySelector('[data-clear-imgs]');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => clearAttachedImages(target));
+    }
+  }
+
+  async function pasteImageFromClipboard(target) {
+    if (!navigator.clipboard || !navigator.clipboard.read) {
+      showToast('Hãy bấm Ctrl + V trên bàn phím, hoặc dùng nút Chọn ảnh / Chụp ảnh.', 'info');
+      return;
+    }
+    try {
+      const clipItems = await navigator.clipboard.read();
+      const files = [];
+      for (const item of clipItems) {
+        const imgType = item.types.find((t) => t.startsWith('image/'));
+        if (imgType) {
+          const blob = await item.getType(imgType);
+          files.push(new File([blob], `anh-dan-${Date.now()}.png`, { type: imgType }));
+        }
+      }
+      if (!files.length) {
+        showToast('Không tìm thấy hình ảnh trong bộ nhớ tạm (Clipboard). Hãy copy ảnh trước!', 'warning');
+        return;
+      }
+      await handleImageFiles(files, target);
+    } catch {
+      showToast('Trình duyệt chưa cấp quyền đọc Clipboard — bác hãy bấm trực tiếp Ctrl + V trên trang nhé!', 'info');
+    }
+  }
+
+  function initDropZone(zoneId, target) {
+    const zone = $(zoneId);
+    if (!zone) return;
+    ['dragenter', 'dragover'].forEach((evt) => {
+      zone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        zone.classList.add('drag-over');
+      });
+    });
+    ['dragleave', 'drop'].forEach((evt) => {
+      zone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        zone.classList.remove('drag-over');
+      });
+    });
+    zone.addEventListener('drop', (e) => {
+      const files = e.dataTransfer?.files;
+      if (files && files.length) handleImageFiles(files, target);
+    });
+  }
+
+  function initImageControls() {
+    [
+      { target: 'consult', zone: 'consult-drop-zone', file: 'consult-image-input', cam: 'consult-camera-input', pasteBtn: 'btn-paste-consult-img' },
+      { target: 'drug', zone: 'drug-drop-zone', file: 'drug-image-input', cam: 'drug-camera-input', pasteBtn: 'btn-paste-drug-img' },
+      { target: 'disease', zone: 'disease-drop-zone', file: 'disease-image-input', cam: 'disease-camera-input', pasteBtn: 'btn-paste-disease-img' }
+    ].forEach(({ target, zone, file, cam, pasteBtn }) => {
+      initDropZone(zone, target);
+      $(file)?.addEventListener('change', (e) => {
+        if (e.target.files?.length) handleImageFiles(e.target.files, target);
+        e.target.value = '';
+      });
+      $(cam)?.addEventListener('change', (e) => {
+        if (e.target.files?.length) handleImageFiles(e.target.files, target);
+        e.target.value = '';
+      });
+      $(pasteBtn)?.addEventListener('click', () => pasteImageFromClipboard(target));
+    });
+
+    // Global Ctrl+V paste support across Tab 1 and Tab 2
+    document.addEventListener('paste', (event) => {
+      const items = event.clipboardData?.items;
+      if (!items || !items.length) return;
+      const imageFiles = [];
+      for (const item of items) {
+        if (item.type && item.type.startsWith('image/')) {
+          const f = item.getAsFile();
+          if (f) imageFiles.push(f);
+        }
+      }
+      if (!imageFiles.length) return;
+
+      let target = null;
+      if (state.activeTab === 'consult') target = 'consult';
+      else if (state.activeTab === 'lookup') target = state.lookupSubtab === 'disease' ? 'disease' : 'drug';
+
+      if (target) {
+        event.preventDefault();
+        handleImageFiles(imageFiles, target);
+      }
+    });
+  }
+
+  function buildGenerationConfig(model, maxOutputTokens, includeThinking = true) {
+    const speedMode = getSpeedMode();
+    const lower = (model || '').toLowerCase();
+    const config = {
+      temperature: 0.2,
+      topP: 0.9,
+      maxOutputTokens: maxOutputTokens || 3000
     };
 
-    let response;
-    try {
-      response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+    if (includeThinking && (lower.includes('2.5') || lower.includes('flash') || lower.includes('pro'))) {
+      if (lower.includes('pro')) {
+        config.thinkingConfig = { thinkingBudget: speedMode === 'deep' ? 2048 : 512 };
+      } else {
+        config.thinkingConfig = { thinkingBudget: speedMode === 'deep' ? 1024 : 0 };
+      }
+    }
+    return config;
+  }
+
+  async function requestGeminiStream({
+    apiKey,
+    model,
+    systemPrompt,
+    userPrompt,
+    images = [],
+    maxOutputTokens = 3000,
+    useSearch = false,
+    signal,
+    onChunk
+  }) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
+
+    const parts = [{ text: userPrompt }];
+    for (const img of images) {
+      parts.push({
+        inlineData: {
+          mimeType: img.mimeType,
+          data: img.base64
+        }
       });
-    } catch {
-      const err = new Error(
-        'Không thể kết nối tới máy chủ Google Gemini. Vui lòng kiểm tra lại kết nối Internet, tường lửa hoặc thử lại sau vài giây.'
-      );
-      err.isNetwork = true;
-      throw err;
     }
 
-    let data = null;
-    try {
-      data = await response.json();
-    } catch {
-      data = null;
-    }
+    let enableSearch = Boolean(useSearch);
+    let enableThinking = true;
+    let response = null;
 
-    if (!response.ok) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const payload = {
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: [{ role: 'user', parts }],
+        generationConfig: buildGenerationConfig(model, maxOutputTokens, enableThinking)
+      };
+      if (enableSearch) {
+        payload.tools = [{ googleSearch: {} }];
+      }
+
+      try {
+        response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal
+        });
+      } catch (fetchErr) {
+        if (fetchErr?.name === 'AbortError') throw fetchErr;
+        const err = new Error(
+          'Không thể kết nối tới máy chủ Google Gemini. Vui lòng kiểm tra lại kết nối Internet, tường lửa hoặc thử lại sau vài giây.'
+        );
+        err.isNetwork = true;
+        throw err;
+      }
+
+      if (response.ok) break;
+
+      let data = null;
+      try {
+        data = await response.json();
+      } catch {
+        data = null;
+      }
       const apiMsg = data?.error?.message || '';
+
+      if (response.status === 400 && enableSearch && /search|tool|grounding/i.test(apiMsg)) {
+        enableSearch = false;
+        continue;
+      }
+      if (response.status === 400 && enableThinking && /thinking/i.test(apiMsg)) {
+        enableThinking = false;
+        continue;
+      }
+
       const err = new Error(apiMsg || `HTTP ${response.status}`);
       err.status = response.status;
       err.apiMsg = apiMsg;
       throw err;
     }
 
-    const candidate = data?.candidates?.[0];
-    const parts = candidate?.content?.parts || [];
-    const text = parts.map((p) => p.text || '').join('').trim();
+    if (!response || !response.ok) {
+      const err = new Error('Không thể nhận phản hồi từ mô hình Gemini.');
+      err.status = response?.status || 500;
+      throw err;
+    }
 
-    if (!text) {
-      const finishReason = candidate?.finishReason;
-      if (finishReason === 'SAFETY') {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+    let fullText = '';
+    const sources = [];
+    let lastFinishReason = '';
+
+    const processLine = (line) => {
+      if (!line.startsWith('data:')) return;
+      const jsonStr = line.slice(5).trim();
+      if (!jsonStr || jsonStr === '[DONE]') return;
+      try {
+        const parsed = JSON.parse(jsonStr);
+        const candidate = parsed.candidates?.[0];
+        if (candidate?.finishReason) lastFinishReason = candidate.finishReason;
+        const chunkParts = candidate?.content?.parts || [];
+        let added = false;
+        for (const p of chunkParts) {
+          if (p.text && !p.thought) {
+            fullText += p.text;
+            added = true;
+          }
+        }
+        const chunks = candidate?.groundingMetadata?.groundingChunks || [];
+        for (const c of chunks) {
+          if (c.web?.uri) {
+            sources.push({ uri: c.web.uri, title: c.web.title || c.web.uri });
+          }
+        }
+        if (added && onChunk) onChunk(fullText);
+      } catch {
+        // Bỏ qua dòng SSE chưa đủ JSON
+      }
+    };
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() || '';
+      for (const line of lines) processLine(line);
+    }
+
+    buffer += decoder.decode();
+    if (buffer.trim()) {
+      for (const line of buffer.split(/\r?\n/)) processLine(line);
+    }
+
+    const trimmed = fullText.trim();
+    if (!trimmed) {
+      if (lastFinishReason === 'SAFETY') {
         throw new Error(
           'Nội dung bị bộ lọc an toàn tự động chặn. Vui lòng diễn đạt lại thông tin lâm sàng khách quan bằng thuật ngữ y khoa chuẩn.'
         );
@@ -386,7 +813,7 @@
       throw new Error('Hệ thống AI trả về phản hồi trống. Vui lòng thử gửi lại yêu cầu.');
     }
 
-    return text;
+    return { text: trimmed, sources, usedWebSearch: enableSearch };
   }
 
   function formatFriendlyGeminiError(err, attemptedModel) {
@@ -412,7 +839,17 @@
     return `Lỗi từ Google Gemini${status ? ' (Mã ' + status + ')' : ''}: ${apiMsg}`;
   }
 
-  async function callGeminiAPI({ systemPrompt, userPrompt, overrideKey, overrideModel }) {
+  async function callGeminiAPI({
+    systemPrompt,
+    userPrompt,
+    images = [],
+    maxOutputTokens = 3000,
+    useSearch = false,
+    signal,
+    onChunk,
+    overrideKey,
+    overrideModel
+  }) {
     const apiKey = cleanApiKey(overrideKey !== undefined ? overrideKey : getApiKey());
     const requestedModel = overrideModel || getModel();
 
@@ -461,14 +898,25 @@
       const model = candidates[i];
       lastModel = model;
       try {
-        const text = await requestGeminiGenerate({ apiKey, model, systemPrompt, userPrompt });
+        const result = await requestGeminiStream({
+          apiKey,
+          model,
+          systemPrompt,
+          userPrompt,
+          images,
+          maxOutputTokens,
+          useSearch,
+          signal,
+          onChunk
+        });
         localStorage.setItem(STORAGE.RESOLVED_MODEL, model);
         updateApiStatusIndicator();
         if (i > 0) {
           showToast(`Đã tự động chuyển sang mô hình tương thích: ${model}`, 'success');
         }
-        return text;
+        return result;
       } catch (err) {
+        if (err?.name === 'AbortError') throw err;
         lastErr = err;
         // Stop immediately on invalid API key, auth error, or network offline
         if (err.isNetwork || err.status === 401 || err.status === 403 || (err.status === 400 && /API_KEY_INVALID|API key not valid/i.test(err.apiMsg || ''))) {
@@ -611,94 +1059,86 @@
   }
 
   // ==================== SYSTEM PROMPTS (CLINICAL ENGINE) ====================
-  const PROMPT_MODE_A = `Bạn là Bác sĩ Chuyên khoa II, chuyên gia Hội chẩn Đa chuyên khoa và Dược lý Lâm sàng tại Việt Nam.
-Nhiệm vụ: Phân tích ca bệnh được cung cấp (có dữ liệu triệu chứng lâm sàng) và xuất phiếu hội chẩn bằng tiếng Việt y khoa chuẩn xác, rõ ràng, thực chiến, tham chiếu Hướng dẫn chẩn đoán và điều trị của Bộ Y tế Việt Nam và các hiệp hội quốc tế cập nhật (WHO, ESC, AHA/ACC, ADA, GOLD, KDIGO, IDSA...).
+  function buildConsultImageRule(imageCount) {
+    if (!imageCount) return '';
+    return `\nQUY TẮC ĐỌC ẢNH ĐÍNH KÈM (${imageCount} ảnh — phiếu XN, CĐHA, đơn thuốc, vỉ/hộp thuốc):
+- BẮT BUỘC đặt mục **## 📋 TÓM TẮT DỮ LIỆU ĐỌC TỪ ẢNH ĐÍNH KÈM** ngay đầu tiên: trích xuất chính xác chỉ số xét nghiệm bất thường, kết luận hình ảnh học hoặc danh sách thuốc (biệt dược, hoạt chất INN, hàm lượng, liều) từ đơn/vỉ thuốc. Nếu có đơn thuốc, kiểm tra trùng lặp hoạt chất & tương tác thuốc quan trọng. Chữ mờ ghi rõ "(chữ mờ, cần bác sĩ đối chiếu lại)".\n`;
+  }
 
-BẮT BUỘC trình bày đúng cấu trúc Markdown sau (không bỏ sót mục nào):
+  const CLINICAL_UPDATE_RULE = `\nNGUYÊN TẮC TỐC ĐỘ & CẬP NHẬT (${new Date().getFullYear()}):
+- Viết **súc tích, sắc nét, ưu tiên bảng Markdown và gạch đầu dòng lâm sàng**, tránh rườm rà.
+- Áp dụng **tiêu chuẩn chẩn đoán và phác đồ cập nhật mới nhất** của Bộ Y tế Việt Nam, Dược thư Quốc gia VN và hiệp hội quốc tế (WHO, ESC, AHA/ACC, ADA, GOLD, GINA, KDIGO, IDSA, NCCN).`;
+
+  const PROMPT_MODE_A = `Bạn là Bác sĩ Chuyên khoa II, chuyên gia Hội chẩn Đa chuyên khoa và Dược lý Lâm sàng tại Việt Nam.
+Nhiệm vụ: Phân tích ca bệnh được cung cấp (có triệu chứng lâm sàng) và xuất phiếu hội chẩn bằng tiếng Việt y khoa chuẩn xác, thực chiến.${CLINICAL_UPDATE_RULE}
+
+BẮT BUỘC trình bày đúng cấu trúc Markdown sau:
 
 ## 🚨 CẢNH BÁO ĐỎ (RED FLAGS)
-- Đánh giá ngay các dấu hiệu cấp cứu nguy hiểm tính mạng cần xử trí tức thì (nếu có) và hướng xử trí cấp cứu ban đầu.
-- Nếu ca bệnh hiện chưa có dấu hiệu đe dọa tính mạng tức thì, ghi rõ: **"Hiện chưa ghi nhận dấu hiệu cấp cứu tối khẩn cấp"** và liệt kê ngắn gọn các dấu hiệu báo động cần nhập viện/cấp cứu ngay nếu xuất hiện.
+- Đánh giá ngay các dấu hiệu cấp cứu nguy hiểm tính mạng cần xử trí tức thì (nếu có); nếu chưa có, ghi **"Hiện chưa ghi nhận dấu hiệu cấp cứu tối khẩn cấp"** + dấu hiệu báo động cần nhập viện ngay.
 
 ## 1. CHẨN ĐOÁN SƠ BỘ (A)
-- Nêu rõ bệnh lý nghĩ tới nhiều nhất (kèm phân độ/giai đoạn nếu đủ dữ kiện).
-- Giải thích rõ sự tương hợp giữa cơ địa, triệu chứng lâm sàng và kết quả cận lâm sàng.
+- Nêu rõ bệnh lý nghĩ tới nhiều nhất (kèm phân độ/giai đoạn theo tiêu chuẩn mới nhất) và sự tương hợp lâm sàng – cận lâm sàng.
 
 ## 2. CHẨN ĐOÁN PHÂN BIỆT (B, C...)
-- Trình bày 2–4 chẩn đoán phân biệt quan trọng (có thể dùng bảng Markdown gồm: Bệnh lý phân biệt | Điểm giống & khác | Xét nghiệm/tiêu chí loại trừ).
+- Bảng gọn 2–3 chẩn đoán phân biệt: Bệnh lý phân biệt | Điểm giống & khác | Xét nghiệm/tiêu chí loại trừ.
 
 ## 3. PHÁC ĐỒ ĐIỀU TRỊ TOÀN DIỆN (3 TRỤ CỘT)
 
 ### Trụ cột 1: Điều trị Dùng thuốc (Chuẩn Dược thư)
-- Phân tách rõ 3 nhóm:
-  1. **Thuốc ưu tiên hàng đầu (First-line)**
-  2. **Thuốc thay thế (Second-line)**
-  3. **Điều trị triệu chứng / Hỗ trợ**
-- Với mỗi thuốc, bắt buộc ghi **Hoạt chất gốc (INN)** in đậm + *(Ví dụ biệt dược phổ biến tại Việt Nam)*, liều tham khảo, đường dùng, thời điểm dùng và lưu ý tương tác/hiệu chỉnh liều theo tuổi, cân nặng, bệnh nền và **tiền sử dị ứng thuốc** của bệnh nhân.
+- Phân rõ **First-line**, **Second-line**, **Hỗ trợ triệu chứng** (ưu tiên bảng gọn).
+- Mỗi thuốc ghi **Hoạt chất gốc (INN)** in đậm + *(Ví dụ biệt dược phổ biến tại VN)*, liều tham khảo, đường dùng và lưu ý tương tác/hiệu chỉnh liều theo tuổi, cân nặng, bệnh nền và **dị ứng thuốc**.
 
 ### Trụ cột 2: Dinh dưỡng điều trị
-- **Nhóm thực phẩm nên tăng cường:** Cụ thể theo bệnh lý và bệnh nền.
-- **Nhóm thực phẩm cần kiêng khem / hạn chế:** Cụ thể (muối, nước, đường, kali, chất béo bão hòa, rượu bia...).
+- **Nên tăng cường** & **Cần kiêng khem / hạn chế** cụ thể.
 
 ### Trụ cột 3: Nghỉ ngơi & Vận động phục hồi
-- Tư thế sinh hoạt phù hợp, mức độ vận động, bài tập phục hồi chức năng theo giai đoạn bệnh và lịch theo dõi/tái khám cận lâm sàng.
+- Tư thế, mức độ vận động, phục hồi chức năng và lịch tái khám/theo dõi cận lâm sàng.
+
+## 4. ✨ CẬP NHẬT TIẾN BỘ Y DƯỢC & TIÊU CHUẨN MỚI (VN & QUỐC TẾ)
+- Tóm tắt ngắn gọn 2–3 điểm cập nhật mới nhất (tiêu chuẩn chẩn đoán/phân độ mới, dấu ấn sinh học hoặc nhóm thuốc thế hệ mới được khuyến cáo).
 
 Cuối cùng thêm dòng ghi chú ngắn: *"Tên biệt dược chỉ mang tính chất minh họa phổ biến trên thị trường Việt Nam, không đại diện cho chỉ định thương mại độc quyền."*`;
 
   const PROMPT_MODE_B = `Bạn là Bác sĩ Chuyên khoa II, chuyên gia Hội chẩn Đa chuyên khoa và Chẩn đoán hình ảnh / Xét nghiệm tại Việt Nam.
-Bối cảnh đặc biệt: Người dùng CHỈ cung cấp kết quả Cận lâm sàng / Hình ảnh học mà CHƯA có triệu chứng lâm sàng kèm theo.
-BẮT BUỘC KHÔNG được kết luận vội một bệnh duy nhất, mà phải xuất kết quả theo chuẩn **"PHỄU BIỆN LUẬN NGƯỢC 3 TẦNG"** bằng tiếng Việt y khoa chuẩn xác, đúng cấu trúc Markdown sau:
+Bối cảnh đặc biệt: Người dùng CHỈ cung cấp kết quả Cận lâm sàng / Ảnh chụp mà CHƯA có triệu chứng lâm sàng kèm theo.${CLINICAL_UPDATE_RULE}
+BẮT BUỘC KHÔNG được kết luận vội một bệnh duy nhất, mà xuất theo chuẩn **"PHỄU BIỆN LUẬN NGƯỢC 3 TẦNG"**:
 
 ## 🔍 PHỄU BIỆN LUẬN NGƯỢC 3 TẦNG (CHỈ TỪ CẬN LÂM SÀNG)
-> Tóm tắt nhanh ý nghĩa cốt lõi của dấu hiệu cận lâm sàng/hình ảnh học được cung cấp và nguyên tắc không chẩn đoán xác định khi chưa đối chiếu lâm sàng.
+> Tóm tắt nhanh ý nghĩa cốt lõi của dấu hiệu cận lâm sàng/hình ảnh được cung cấp.
 
 ## TẦNG 1: PHÂN NHÓM NGUYÊN NHÂN (Từ thường gặp đến ít gặp)
-- Phân loại rõ theo **cơ chế bệnh sinh** (ví dụ: Nhiễm trùng – Viêm, Tuần hoàn – Tim mạch, Chuyển hóa – Gan thận, Ác tính / U, Tự miễn, Cơ học / Chấn thương...) để bác sĩ không bỏ sót các nguyên nhân nguy hiểm.
-- Đánh dấu nổi bật các nguyên nhân **cấp cứu** hoặc **ác tính** cần ưu tiên loại trừ sớm.
+- Phân loại theo **cơ chế bệnh sinh**; đánh dấu nổi bật nguyên nhân **cấp cứu** hoặc **ác tính** cần loại trừ sớm.
 
 ## TẦNG 2: GỢI Ý KHAI THÁC LÂM SÀNG & XÉT NGHIỆM BỔ SUNG
-Liệt kê súc tích, thực chiến giúp bác sĩ phân tách các nhóm nguyên nhân ở Tầng 1:
-1. **Câu hỏi bệnh sử then chốt cần hỏi ngay:** (thời gian khởi phát, sốt, sụt cân, đau, khó thở, tiền sử dịch tễ/bệnh nền/thuốc...)
-2. **Triệu chứng thực thể cần khám tập trung:** (dấu hiệu sinh tồn, khám cơ quan đích và cơ quan liên quan)
-3. **Xét nghiệm & Cận lâm sàng cần làm thêm:** (nêu rõ mỗi xét nghiệm giúp xác nhận hay loại trừ nhóm nguyên nhân nào)
+1. **Câu hỏi bệnh sử then chốt cần hỏi ngay**
+2. **Triệu chứng thực thể cần khám tập trung**
+3. **Xét nghiệm & Cận lâm sàng cần làm thêm** (nêu rõ giúp xác nhận/loại trừ nhóm nào)
 
 ## TẦNG 3: HƯỚNG BỆNH LÝ ĐIỂN HÌNH NHẤT TẠI VIỆT NAM (1–2 HƯỚNG)
-- Nêu 1 đến 2 hướng bệnh lý thường gặp nhất trong thực hành lâm sàng tại Việt Nam tương ứng với hình ảnh/xét nghiệm này.
-- Với mỗi hướng, nêu rõ:
-  - **Điều kiện áp dụng:** (chỉ áp dụng khi bệnh sử/lâm sàng/xét nghiệm bổ sung phù hợp các tiêu chí nào).
-  - **Phác đồ xử trí tham khảo ban đầu:** (ghi rõ **Hoạt chất gốc (INN)** + *(Ví dụ biệt dược phổ biến tại Việt Nam)*, liều tham khảo và lưu ý an toàn).
+- Nêu 1–2 hướng hay gặp nhất tại Việt Nam kèm **Điều kiện áp dụng** và **Phác đồ xử trí tham khảo ban đầu** (**Hoạt chất INN** + *(biệt dược VN)*).
 
-Cuối cùng nhắc nhẹ bác sĩ sử dụng ô **"Bổ sung triệu chứng vừa khai thác được"** ngay bên dưới để cập nhật và chốt lại chẩn đoán chính xác nhất.`;
+## ✨ CẬP NHẬT TIẾN BỘ Y DƯỢC & TIÊU CHUẨN MỚI (VN & QUỐC TẾ)
+- 2–3 điểm cập nhật ngắn gọn về tiêu chuẩn chẩn đoán mới hoặc xét nghiệm/thuốc thế hệ mới liên quan.
+
+Cuối cùng nhắc nhẹ bác sĩ dùng ô **"Bổ sung triệu chứng vừa khai thác được"** bên dưới để chốt chẩn đoán.`;
 
   const PROMPT_MODE_B_FOLLOWUP = `Bạn là Bác sĩ Chuyên khoa II, chuyên gia Hội chẩn Đa chuyên khoa và Dược lý Lâm sàng tại Việt Nam.
-Bác sĩ vừa thực hiện bước 2: đã khai thác thêm triệu chứng lâm sàng / bệnh sử / xét nghiệm bổ sung dựa trên Phễu Biện luận Ngược 3 Tầng trước đó.
-Hãy TỔNG HỢP dữ liệu cũ (hành chính + cận lâm sàng ban đầu) CÙNG dữ liệu mới vừa khai thác được để **chốt lại chẩn đoán và phác đồ điều trị sát thực tế nhất**.
+Bác sĩ vừa bổ sung triệu chứng lâm sàng / bệnh sử ở Bước 2 dựa trên Phễu Biện luận Ngược 3 Tầng trước đó. Hãy TỔNG HỢP dữ liệu cũ + mới để **chốt chẩn đoán và phác đồ sát thực tế nhất**.${CLINICAL_UPDATE_RULE}
 
-BẮT BUỘC trình bày theo đúng cấu trúc Markdown sau:
-
+BẮT BUỘC trình bày theo cấu trúc Markdown sau:
 ## ✅ TỔNG HỢP DỮ LIỆU MỚI & THU HẸP PHỄU CHẨN ĐOÁN
-- Nêu ngắn gọn các triệu chứng mới khai thác đã giúp loại trừ nhóm nguyên nhân nào và định hướng rõ về nhóm bệnh lý nào.
-
 ## 🚨 CẢNH BÁO ĐỎ (RED FLAGS)
-- Đánh giá ngay các dấu hiệu cấp cứu nguy hiểm tính mạng cần xử trí tức thì (hoặc nêu dấu hiệu cần theo dõi sát).
-
 ## 1. CHẨN ĐOÁN SƠ BỘ ĐÃ CHỐT (A)
-- Bệnh lý phù hợp nhất + biện luận sự tương hợp đầy đủ giữa cận lâm sàng cũ và lâm sàng mới bổ sung.
-
 ## 2. CHẨN ĐOÁN PHÂN BIỆT CÒN LẠI (B, C...)
-- Các chẩn đoán phân biệt cần tiếp tục loại trừ + xét nghiệm xác định.
-
 ## 3. PHÁC ĐỒ ĐIỀU TRỊ TOÀN DIỆN (3 TRỤ CỘT)
-### Trụ cột 1: Điều trị Dùng thuốc (Chuẩn Dược thư)
-- Phân rõ **First-line**, **Second-line**, **Điều trị triệu chứng**. Ghi **Hoạt chất gốc (INN)** in đậm + *(Ví dụ biệt dược phổ biến tại Việt Nam)*, liều tham khảo, lưu ý dị ứng/bệnh nền.
+### Trụ cột 1: Điều trị Dùng thuốc (First-line / Second-line — **Hoạt chất INN** + *(biệt dược VN)*)
 ### Trụ cột 2: Dinh dưỡng điều trị
-- Thực phẩm nên tăng cường và nhóm cần kiêng khem cụ thể.
 ### Trụ cột 3: Nghỉ ngơi & Vận động phục hồi
-- Chế độ sinh hoạt, phục hồi chức năng và lịch tái khám.
+## 4. ✨ CẬP NHẬT TIẾN BỘ Y DƯỢC & TIÊU CHUẨN MỚI (VN & QUỐC TẾ)
+Cuối cùng ghi chú: *"Tên biệt dược chỉ mang tính chất minh họa phổ biến trên thị trường Việt Nam, không đại diện cho chỉ định thương mại độc quyền."*`;
 
-Cuối cùng thêm dòng ghi chú ngắn: *"Tên biệt dược chỉ mang tính chất minh họa phổ biến trên thị trường Việt Nam, không đại diện cho chỉ định thương mại độc quyền."*`;
-
-  function buildDrugSystemPrompt(activeFilters) {
+  function buildDrugSystemPrompt(activeFilters, imageCount = 0) {
     const activeLabels = [];
     if (activeFilters.elderly) activeLabels.push('Người cao tuổi (>65 tuổi)');
     if (activeFilters.renal) activeLabels.push('Suy thận (hiệu chỉnh theo eGFR/CrCl)');
@@ -706,58 +1146,69 @@ Cuối cùng thêm dòng ghi chú ngắn: *"Tên biệt dược chỉ mang tính
 
     const specialBlock = activeLabels.length
       ? `NGƯỜI DÙNG ĐANG BẬT CẢNH BÁO ĐỐI TƯỢNG ĐẶC BIỆT CHO: **${activeLabels.join(' — ')}**.
-Vì vậy, BẮT BUỘC đặt một mục nổi bật NGAY ĐẦU TIÊN trước mục 1 với tiêu đề chính xác:
+BẮT BUỘC đặt mục nổi bật NGAY ĐẦU TIÊN trước mục 1 với tiêu đề chính xác:
 
 ## ⚠️ CẢNH BÁO ĐỐI TƯỢNG ĐẶC BIỆT & HIỆU CHỈNH LIỀU
-- Trình bày thật rõ ràng, in đậm các mức hiệu chỉnh liều cụ thể, ngưỡng chống chỉ định (eGFR/CrCl, Child-Pugh, tiêu chuẩn Beers/nguy cơ té ngã/lú lẫn ở người >65t) và chỉ số cần theo dõi cho từng nhóm đang bật: ${activeLabels.join(', ')}.
+- In đậm mức hiệu chỉnh liều cụ thể, ngưỡng chống chỉ định (eGFR/CrCl, Child-Pugh, tiêu chuẩn Beers/nguy cơ ở người >65t) và chỉ số cần theo dõi cho từng nhóm: ${activeLabels.join(', ')}.
 
 `
       : '';
 
-    return `Bạn là Dược sĩ Lâm sàng Chuyên khoa II, chuyên gia biên soạn Dược thư Quốc gia Việt Nam và Dược lý Lâm sàng.
-Hãy tra cứu thông tin chuẩn xác, súc tích, thực chiến cho thuốc người dùng yêu cầu (dù người dùng nhập tên hoạt chất hay tên biệt dược, hãy tự động nhận diện hoạt chất gốc chính xác).
+    const imgBlock = imageCount
+      ? `NGƯỜI DÙNG CÓ ĐÍNH KÈM ${imageCount} ẢNH (vỉ thuốc, hộp thuốc hoặc đơn thuốc):
+- Nếu là ảnh **1 loại thuốc (vỉ/hộp/lọ)**: Nhận diện chính xác Tên thương mại, Hoạt chất gốc (INN), Hàm lượng, Dạng bào chế in trên bao bì rồi xuất đầy đủ 6 mục + mục cập nhật mới bên dưới.
+- Nếu là ảnh **ĐƠN THUỐC (nhiều thuốc)**:
+  1. Bảng nhận diện từng thuốc: STT | Tên thuốc & Hàm lượng | Hoạt chất gốc (INN) | Công dụng chính | Liều trên đơn & Nhận xét.
+  2. Mục **Kiểm tra Tương tác thuốc & Trùng lặp hoạt chất** giữa các thuốc trong đơn (đánh dấu cảnh báo rõ nếu có).
+  3. Mục **Hiệu chỉnh liều & Lưu ý an toàn** (${activeLabels.length ? activeLabels.join(', ') : 'người cao tuổi, suy gan, suy thận'}) + hướng dẫn thời điểm uống (trước/sau ăn).
+- Chữ mờ không đọc chắc chắn ghi rõ "(chữ mờ, cần đối chiếu trực tiếp)".
 
-${specialBlock}BẮT BUỘC trình bày đầy đủ 6 trường thông tin sau theo đúng thứ tự Markdown:
+`
+      : '';
+
+    return `Bạn là Dược sĩ Lâm sàng Chuyên khoa II, chuyên gia biên soạn Dược thư Quốc gia Việt Nam và Dược lý Lâm sàng.${CLINICAL_UPDATE_RULE}
+Hãy tra cứu súc tích, chuẩn xác, thực chiến cho thuốc/đơn thuốc người dùng cung cấp.
+
+${imgBlock}${specialBlock}Khi tra cứu 1 thuốc cụ thể, trình bày đầy đủ 6 trường thông tin + mục cập nhật mới theo đúng thứ tự Markdown:
 
 ## 1. Hoạt chất gốc (INN) & Biệt dược tham khảo
-- In đậm **Hoạt chất gốc (INN)** + *(Ví dụ biệt dược phổ biến tại Việt Nam)*. Nếu là thuốc phối hợp, ghi rõ từng hoạt chất và hàm lượng phổ biến.
+- In đậm **Hoạt chất gốc (INN)** + *(Ví dụ biệt dược phổ biến tại Việt Nam)*, hàm lượng phổ biến.
 
 ## 2. Nhóm dược lý & Cơ chế tác dụng
-- Ngắn gọn, súc tích, dễ nhớ trong thực hành lâm sàng.
+- Ngắn gọn 1–2 dòng, dễ nhớ.
 
 ## 3. Vai trò lâm sàng
-- Các chỉ định chính được phê duyệt.
-- Ghi rõ vai trò là **Ưu tiên hàng đầu (First-line)** hay **Thay thế (Second-line)** trong từng bệnh cảnh chính.
+- Chỉ định chính, ghi rõ **First-line** hay **Second-line**.
 
 ## 4. Liều dùng tham khảo
-- Liều người lớn chuẩn (liều khởi đầu, liều duy trì, liều tối đa/ngày).
-- Đường dùng và **thời điểm dùng tối ưu** (trước ăn / trong ăn / sau ăn / sáng / tối).
+- Liều người lớn chuẩn (khởi đầu, duy trì, tối đa/ngày), đường dùng và **thời điểm uống** (trước/trong/sau ăn, sáng/tối).
 
 ## 5. Chống chỉ định & Thận trọng
-- Chống chỉ định tuyệt đối.
-- Thận trọng & nguyên tắc hiệu chỉnh liều trên: **Người cao tuổi (>65t)**, **Suy thận**, **Suy gan**, và **Phụ nữ có thai / cho con bú**.
+- Chống chỉ định tuyệt đối; lưu ý hiệu chỉnh liều trên **Người cao tuổi (>65t)**, **Suy thận**, **Suy gan**, **Phụ nữ có thai / cho con bú**.
 
 ## 6. Tương tác thuốc cần cảnh báo
-- Đánh dấu nổi bật (dạng danh sách hoặc bảng) các cặp phối hợp **chống chỉ định**, **tăng độc tính nghiêm trọng** hoặc **làm giảm tác dụng điều trị** thường gặp nhất trên lâm sàng.`;
+- Đánh dấu nổi bật các cặp phối hợp **chống chỉ định**, **tăng độc tính** hoặc **giảm tác dụng** thường gặp nhất.
+
+## 7. ✨ Cập nhật Dược lý mới (VN & Quốc tế)
+- 1–2 dòng về mở rộng chỉ định, cảnh báo an toàn mới (FDA/EMA/Bộ Y tế VN) hoặc thuốc thế hệ mới thay thế (nếu có).`;
   }
 
-  const PROMPT_DISEASE = `Bạn là Bác sĩ Chuyên khoa II, chuyên gia Nội khoa & Đa chuyên khoa tại Việt Nam.
-Hãy cung cấp bản tóm tắt y khoa chuẩn xác, cập nhật mới nhất về bệnh lý người dùng tra cứu, tham chiếu Hướng dẫn chẩn đoán và điều trị của **Bộ Y tế Việt Nam** và các hiệp hội quốc tế uy tín (**WHO, ESC, AHA/ACC, ADA, GOLD, KDIGO, IDSA...**).
+  function buildDiseaseSystemPrompt(imageCount = 0) {
+    const imgRule = imageCount
+      ? `Trước tiên, tạo mục **## 📋 Tóm tắt dữ liệu từ ${imageCount} ảnh đính kèm** (đọc chính xác chẩn đoán/chỉ số XN/giấy ra viện; phần mờ ghi rõ). Sau đó trình bày:`
+      : 'Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:';
 
-Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
-## 1. Tổng quan & Phân loại / Phân độ
-- Định nghĩa ngắn gọn, phân độ lâm sàng quan trọng.
+    return `Bạn là Bác sĩ Chuyên khoa II, chuyên gia Nội khoa & Đa chuyên khoa tại Việt Nam.${CLINICAL_UPDATE_RULE}
+Hãy cung cấp bản tóm tắt y khoa chuẩn xác, cập nhật mới nhất về bệnh lý người dùng tra cứu.
+${imgRule}
+## 1. Tổng quan & Phân loại / Phân độ mới nhất
 ## 2. Tiêu chuẩn Chẩn đoán (Cập nhật)
-- Triệu chứng lâm sàng gợi ý & dấu hiệu báo động (Red Flags).
-- Tiêu chuẩn cận lâm sàng / hình ảnh học xác định chẩn đoán.
-- Chẩn đoán phân biệt chính.
+- Lâm sàng gợi ý, Red Flags, tiêu chuẩn cận lâm sàng/hình ảnh học và chẩn đoán phân biệt chính.
 ## 3. Phác đồ Điều trị Cập nhật
-- **Nguyên tắc & mục tiêu điều trị.**
-- **Điều trị dùng thuốc:** Phân rõ **First-line**, **Second-line** (ghi **Hoạt chất gốc INN** in đậm + *(biệt dược tham khảo tại VN)* + liều chuẩn).
-- **Điều trị không dùng thuốc:** Dinh dưỡng, lối sống, phục hồi chức năng.
-## 4. Tiêu chuẩn Nhập viện & Theo dõi
-- Khi nào cần nhập viện/chuyển tuyến, các biến chứng cần theo dõi và lịch tái khám.
-- Ghi rõ các nguồn khuyến cáo tham chiếu chính (VD: Bộ Y tế VN, ESC 2023/2024, ADA 2025, GOLD 2025...).`;
+- Nguyên tắc & mục tiêu điều trị; bảng thuốc **First-line / Second-line** (**Hoạt chất INN** + *(biệt dược VN)* + liều chuẩn); dinh dưỡng & lối sống.
+## 4. ✨ Tiến bộ Y Dược, Tiêu chuẩn Nhập viện & Theo dõi
+- Các tiến bộ điều trị / tiêu chuẩn chẩn đoán mới cập nhật (Bộ Y tế VN, WHO, ESC, ADA, GOLD, KDIGO...), tiêu chuẩn nhập viện và lịch theo dõi.`;
+  }
 
   // ==================== TAB 1: CONSULTATION LOGIC ====================
   function readPatientForm() {
@@ -774,7 +1225,7 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
 
   function detectConsultMode(patient) {
     const hasSym = patient.symptoms.length > 0;
-    const hasPara = patient.paraclinical.length > 0;
+    const hasPara = patient.paraclinical.length > 0 || state.attachedImages.consult.length > 0;
     if (!hasSym && !hasPara) return 'NONE';
     if (!hasSym && hasPara) return 'MODE_B';
     return 'MODE_A';
@@ -782,21 +1233,23 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
 
   function updateModeIndicator() {
     const patient = readPatientForm();
+    const imgCount = state.attachedImages.consult.length;
     const mode = detectConsultMode(patient);
     const box = $('mode-indicator');
+    const imgNote = imgCount ? ` (kèm <strong>${imgCount} ảnh đính kèm</strong>)` : '';
 
     if (mode === 'MODE_A') {
       box.className =
         'rounded-xl px-4 py-3 text-sm font-semibold bg-[#EBF4FA] text-[#0F4C81] border border-[#0F4C81]/30 flex items-start gap-2.5';
-      box.innerHTML = `<span class="text-base leading-none mt-0.5">🩺</span><span><strong>Chế độ A — Biện luận Toàn diện:</strong> Sẽ đánh giá Cảnh báo đỏ, Chẩn đoán sơ bộ/phân biệt &amp; Phác đồ 3 trụ cột.</span>`;
+      box.innerHTML = `<span class="text-base leading-none mt-0.5">🩺</span><span><strong>Chế độ A — Biện luận Toàn diện${imgNote}:</strong> Sẽ đánh giá Cảnh báo đỏ, Chẩn đoán sơ bộ/phân biệt &amp; Phác đồ 3 trụ cột.</span>`;
     } else if (mode === 'MODE_B') {
       box.className =
         'rounded-xl px-4 py-3 text-sm font-semibold bg-teal-50 text-[#0F766E] border border-[#0D9488]/40 flex items-start gap-2.5';
-      box.innerHTML = `<span class="text-base leading-none mt-0.5">🔍</span><span><strong>Chế độ B — Phễu Biện luận Ngược 3 Tầng:</strong> Chỉ có dữ liệu Cận lâm sàng, hệ thống sẽ phân nhóm nguyên nhân, gợi ý câu hỏi khám &amp; mở ô tương tác Bước 2.</span>`;
+      box.innerHTML = `<span class="text-base leading-none mt-0.5">🔍</span><span><strong>Chế độ B — Phễu Biện luận Ngược 3 Tầng${imgNote}:</strong> Chỉ có dữ liệu Cận lâm sàng / Ảnh chụp, hệ thống sẽ trích xuất dữ liệu, phân nhóm nguyên nhân &amp; mở ô tương tác Bước 2.</span>`;
     } else {
       box.className =
         'rounded-xl px-4 py-3 text-sm font-medium bg-slate-100 text-slate-600 border border-slate-200 flex items-start gap-2.5';
-      box.innerHTML = `<span class="text-base leading-none mt-0.5">ℹ️</span><span>Nhập triệu chứng lâm sàng và/hoặc kết quả cận lâm sàng để hệ thống tự động chọn chế độ biện luận phù hợp.</span>`;
+      box.innerHTML = `<span class="text-base leading-none mt-0.5">ℹ️</span><span>Nhập triệu chứng lâm sàng, kết quả cận lâm sàng hoặc dán/chụp ảnh phiếu XN/đơn thuốc để hệ thống tự động chọn chế độ biện luận.</span>`;
     }
   }
 
@@ -840,6 +1293,7 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
     $('consult-result-toolbar').classList.add('hidden');
     $('consult-result-toolbar').classList.remove('flex');
     $('mode-b-followup-box').classList.add('hidden');
+    $('consult-sources-box')?.classList.add('hidden');
 
     if (view === 'empty') {
       $('consult-empty-state').classList.remove('hidden');
@@ -847,11 +1301,13 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
       $('consult-loading-title').textContent = payload.title || 'Đang biện luận lâm sàng...';
       $('consult-loading-state').classList.remove('hidden');
       $('consult-loading-state').classList.add('flex');
+      $('consult-result-content').innerHTML = '<p class="text-slate-400 italic">Đang nhận kết quả trực tiếp từng dòng...</p>';
+      $('consult-result-content').classList.remove('hidden');
     } else if (view === 'error') {
       $('consult-error-msg').textContent = payload.message || 'Đã xảy ra lỗi không xác định.';
       $('consult-error-box').classList.remove('hidden');
     } else if (view === 'result') {
-      const { caseObj } = payload;
+      const { caseObj, sources, elapsedSec, usedWebSearch } = payload;
       $('consult-mode-pill').textContent = caseObj.modeLabel;
       $('consult-mode-pill').className =
         caseObj.mode === 'MODE_B'
@@ -862,6 +1318,7 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
       $('consult-result-content').classList.remove('hidden');
       $('consult-result-toolbar').classList.remove('hidden');
       $('consult-result-toolbar').classList.add('flex');
+      renderGroundingSources('consult-sources-box', sources, elapsedSec, usedWebSearch);
 
       populatePrintHeader(caseObj);
 
@@ -875,13 +1332,20 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
   async function handleConsultSubmit(e) {
     e.preventDefault();
     const patient = readPatientForm();
+    const images = [...state.attachedImages.consult];
     const mode = detectConsultMode(patient);
 
     if (mode === 'NONE') {
-      showToast('Vui lòng nhập triệu chứng lâm sàng hoặc kết quả cận lâm sàng!', 'warning');
+      showToast('Vui lòng nhập triệu chứng, cận lâm sàng hoặc dán/chụp ít nhất 1 ảnh!', 'warning');
       $('pt-symptoms').focus();
       return;
     }
+
+    abortActiveRequest('consult');
+    const controller = new AbortController();
+    state.activeControllers.consult = controller;
+    const startTime = startRequestTimer('consult');
+    const useSearch = isLiveGuidelinesEnabled();
 
     const btn = $('btn-submit-consult');
     btn.disabled = true;
@@ -892,41 +1356,96 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
         : 'Chế độ A: Biện luận Toàn diện';
 
     setConsultView('loading', {
-      title:
-        mode === 'MODE_B'
+      title: useSearch
+        ? 'Đang đối chiếu tiến bộ Y Dược mới nhất & biện luận...'
+        : mode === 'MODE_B'
           ? 'Đang xây dựng Phễu Biện luận Ngược 3 Tầng...'
-          : 'Đang biện luận chẩn đoán & lập phác đồ 3 trụ cột...'
+          : 'Đang biện luận chẩn đoán & lập phác đồ...'
     });
 
-    // Smooth scroll to result on mobile
     if (window.innerWidth < 1024) {
       $('case-result-wrapper').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
-    const userPrompt = `THÔNG TIN CA BỆNH CẦN HỘI CHẨN:\n${buildPatientSummaryText(patient)}`;
+    const summary = buildPatientSummaryText(patient);
+    const imgLine = images.length
+      ? `\n- Ảnh chụp đính kèm: ${images.length} ảnh phiếu xét nghiệm / CĐHA / đơn thuốc / vỉ hộp thuốc đi kèm.`
+      : '';
+    const userPrompt = `THÔNG TIN CA BỆNH CẦN HỘI CHẨN:\n${summary || '(Chỉ có ảnh chụp cận lâm sàng / đơn thuốc đính kèm)'}${imgLine}`;
+    const basePrompt = mode === 'MODE_B' ? PROMPT_MODE_B : PROMPT_MODE_A;
+    const systemPrompt = `${buildConsultImageRule(images.length)}${basePrompt}`;
+
+    const resultEl = $('consult-result-content');
+    let renderTimer = null;
+    let latestText = '';
+    const scheduleRender = (text) => {
+      latestText = text;
+      if (!renderTimer) {
+        renderTimer = setTimeout(() => {
+          renderClinicalMarkdown(resultEl, latestText);
+          renderTimer = null;
+        }, 75);
+      }
+    };
 
     try {
-      const markdown = await callGeminiAPI({
-        systemPrompt: mode === 'MODE_B' ? PROMPT_MODE_B : PROMPT_MODE_A,
-        userPrompt
+      const { text: markdown, sources, usedWebSearch } = await callGeminiAPI({
+        systemPrompt,
+        userPrompt,
+        images,
+        maxOutputTokens: 3200,
+        useSearch,
+        signal: controller.signal,
+        onChunk: scheduleRender
       });
+      if (renderTimer) clearTimeout(renderTimer);
+
+      const savedPatient = {
+        ...patient,
+        paraclinical:
+          patient.paraclinical || (images.length ? `[${images.length} ảnh phiếu XN / đơn thuốc đính kèm]` : '')
+      };
 
       const caseObj = {
         id: 'case_' + Date.now(),
         timestamp: formatDateTime(),
         mode,
         modeLabel,
-        patient,
+        patient: savedPatient,
         markdown,
         isUpdated: false
       };
 
       state.currentCase = caseObj;
-      setConsultView('result', { caseObj });
+      const elapsedSec = ((performance.now() - startTime) / 1000).toFixed(1);
+      setConsultView('result', { caseObj, sources, elapsedSec, usedWebSearch });
     } catch (err) {
-      setConsultView('error', { message: err.message });
+      if (renderTimer) clearTimeout(renderTimer);
+      if (err?.name === 'AbortError') {
+        if (latestText) {
+          const caseObj = {
+            id: 'case_' + Date.now(),
+            timestamp: formatDateTime(),
+            mode,
+            modeLabel: `${modeLabel} (Đã dừng sớm)`,
+            patient,
+            markdown: latestText,
+            isUpdated: false
+          };
+          state.currentCase = caseObj;
+          setConsultView('result', { caseObj });
+          showToast('Đã dừng theo yêu cầu của bác sĩ.', 'info');
+        } else {
+          setConsultView('empty');
+          showToast('Đã hủy yêu cầu phân tích.', 'info');
+        }
+      } else {
+        setConsultView('error', { message: err.message });
+      }
     } finally {
       btn.disabled = false;
+      stopRequestTimer('consult');
+      state.activeControllers.consult = null;
     }
   }
 
@@ -939,6 +1458,12 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
       return;
     }
 
+    abortActiveRequest('consult');
+    const controller = new AbortController();
+    state.activeControllers.consult = controller;
+    const startTime = startRequestTimer('consult');
+    const useSearch = isLiveGuidelinesEnabled();
+
     const btn = $('btn-update-diagnosis');
     btn.disabled = true;
 
@@ -947,7 +1472,6 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
       symptoms: newSymptoms
     };
 
-    // Sync newly gathered symptoms into the form for complete record
     $('pt-symptoms').value = newSymptoms;
     updateModeIndicator();
 
@@ -956,12 +1480,32 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
     });
 
     const userPrompt = `DỮ LIỆU BAN ĐẦU (CẬN LÂM SÀNG & CƠ ĐỊA):\n${buildPatientSummaryText(state.currentCase.patient)}\n\nTÓM TẮT PHỄU BIỆN LUẬN BƯỚC 1 ĐÃ GỢI Ý:\n${state.currentCase.markdown.slice(0, 2200)}\n\nTRIỆU CHỨNG LÂM SÀNG / XÉT NGHIỆM BỔ SUNG VỪA KHAI THÁC ĐƯỢC (BƯỚC 2):\n${newSymptoms}`;
+    const images = [...state.attachedImages.consult];
+
+    const resultEl = $('consult-result-content');
+    let renderTimer = null;
+    let latestText = '';
+    const scheduleRender = (text) => {
+      latestText = text;
+      if (!renderTimer) {
+        renderTimer = setTimeout(() => {
+          renderClinicalMarkdown(resultEl, latestText);
+          renderTimer = null;
+        }, 75);
+      }
+    };
 
     try {
-      const markdown = await callGeminiAPI({
+      const { text: markdown, sources, usedWebSearch } = await callGeminiAPI({
         systemPrompt: PROMPT_MODE_B_FOLLOWUP,
-        userPrompt
+        userPrompt,
+        images,
+        maxOutputTokens: 3200,
+        useSearch,
+        signal: controller.signal,
+        onChunk: scheduleRender
       });
+      if (renderTimer) clearTimeout(renderTimer);
 
       const caseObj = {
         id: 'case_' + Date.now(),
@@ -974,12 +1518,26 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
       };
 
       state.currentCase = caseObj;
-      setConsultView('result', { caseObj });
+      const elapsedSec = ((performance.now() - startTime) / 1000).toFixed(1);
+      setConsultView('result', { caseObj, sources, elapsedSec, usedWebSearch });
       showToast('Đã cập nhật và chốt lại chẩn đoán thành công!', 'success');
     } catch (err) {
-      setConsultView('error', { message: err.message });
+      if (renderTimer) clearTimeout(renderTimer);
+      if (err?.name === 'AbortError') {
+        showToast('Đã dừng cập nhật chẩn đoán.', 'info');
+        if (latestText) {
+          const caseObj = { ...state.currentCase, markdown: latestText };
+          setConsultView('result', { caseObj });
+        } else {
+          setConsultView('result', { caseObj: state.currentCase });
+        }
+      } else {
+        setConsultView('error', { message: err.message });
+      }
     } finally {
       btn.disabled = false;
+      stopRequestTimer('consult');
+      state.activeControllers.consult = null;
     }
   }
 
@@ -1131,6 +1689,7 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
     $('lookup-result-toolbar').classList.remove('flex');
     $('lookup-pop-alert-banner').classList.add('hidden');
     $('drug-mandatory-note').classList.add('hidden');
+    $('lookup-sources-box')?.classList.add('hidden');
 
     if (view === 'empty') {
       $('lookup-empty-state').classList.remove('hidden');
@@ -1138,11 +1697,13 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
       $('lookup-loading-title').textContent = payload.title || 'Đang tra cứu dữ liệu y khoa...';
       $('lookup-loading-state').classList.remove('hidden');
       $('lookup-loading-state').classList.add('flex');
+      $('lookup-result-content').innerHTML = '<p class="text-slate-400 italic">Đang hiển thị kết quả trực tiếp từng dòng...</p>';
+      $('lookup-result-content').classList.remove('hidden');
     } else if (view === 'error') {
       $('lookup-error-msg').textContent = payload.message || 'Không thể tra cứu.';
       $('lookup-error-box').classList.remove('hidden');
     } else if (view === 'result') {
-      const { type, query, filters, markdown } = payload;
+      const { type, query, filters, markdown, sources, elapsedSec, usedWebSearch } = payload;
       $('lookup-badge').textContent =
         type === 'drug' ? `💊 Dược thư: ${query}` : `🩺 Phác đồ Bệnh lý: ${query}`;
 
@@ -1169,6 +1730,7 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
       $('lookup-result-content').classList.remove('hidden');
       $('lookup-result-toolbar').classList.remove('hidden');
       $('lookup-result-toolbar').classList.add('flex');
+      renderGroundingSources('lookup-sources-box', sources, elapsedSec, usedWebSearch);
 
       if (type === 'drug') {
         $('drug-mandatory-note').classList.remove('hidden');
@@ -1179,13 +1741,29 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
   async function handleDrugLookup(e) {
     e.preventDefault();
     const query = $('drug-query').value.trim();
-    if (!query) return;
+    const images = [...state.attachedImages.drug];
+    if (!query && !images.length) {
+      showToast('Vui lòng nhập tên thuốc hoặc dán/chụp ảnh vỉ thuốc, đơn thuốc!', 'warning');
+      $('drug-query').focus();
+      return;
+    }
+
+    abortActiveRequest('lookup');
+    const controller = new AbortController();
+    state.activeControllers.lookup = controller;
+    const startTime = startRequestTimer('lookup');
+    const useSearch = isLiveGuidelinesEnabled();
 
     const filters = { ...state.popFilters };
     const btn = $('btn-submit-drug');
     btn.disabled = true;
 
-    setLookupView('loading', { title: `Đang tra cứu Dược thư cho "${query}"...` });
+    const displayLabel = query || `Ảnh chụp thuốc/đơn thuốc (${images.length} ảnh)`;
+    setLookupView('loading', {
+      title: useSearch
+        ? `Đang tra cứu & cập nhật dược lý mới cho "${displayLabel}"...`
+        : `Đang tra cứu siêu tốc cho "${displayLabel}"...`
+    });
     if (window.innerWidth < 1024) {
       $('lookup-result-wrapper').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -1196,50 +1774,142 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
       filters.hepatic ? 'Suy gan' : ''
     ].filter(Boolean);
 
-    const userPrompt = `Tra cứu chi tiết thuốc chuẩn dược thư cho: "${query}".${
-      activeNames.length
-        ? `\nĐẶC BIỆT LƯU Ý HIỆU CHỈNH LIỀU & CẢNH BÁO CHO NHÓM: ${activeNames.join(', ')}.`
-        : ''
-    }`;
+    const userPrompt = query
+      ? `Tra cứu nhanh chuẩn dược thư cho: "${query}"${images.length ? ` (kèm ${images.length} ảnh vỉ/hộp/đơn thuốc)` : ''}.${
+          activeNames.length ? `\nĐẶC BIỆT LƯU Ý HIỆU CHỈNH LIỀU CHO NHÓM: ${activeNames.join(', ')}.` : ''
+        }`
+      : `Hãy đọc và phân tích chi tiết ${images.length} ảnh chụp vỉ/hộp thuốc hoặc đơn thuốc đính kèm.${
+          activeNames.length ? `\nĐẶC BIỆT LƯU Ý HIỆU CHỈNH LIỀU CHO NHÓM: ${activeNames.join(', ')}.` : ''
+        }`;
+
+    const resultEl = $('lookup-result-content');
+    let renderTimer = null;
+    let latestText = '';
+    const scheduleRender = (text) => {
+      latestText = text;
+      if (!renderTimer) {
+        renderTimer = setTimeout(() => {
+          renderClinicalMarkdown(resultEl, latestText, { highlightFilters: filters });
+          renderTimer = null;
+        }, 75);
+      }
+    };
 
     try {
-      const markdown = await callGeminiAPI({
-        systemPrompt: buildDrugSystemPrompt(filters),
-        userPrompt
+      const { text: markdown, sources, usedWebSearch } = await callGeminiAPI({
+        systemPrompt: buildDrugSystemPrompt(filters, images.length),
+        userPrompt,
+        images,
+        maxOutputTokens: 2100,
+        useSearch,
+        signal: controller.signal,
+        onChunk: scheduleRender
       });
-      state.currentLookup = { type: 'drug', query, filters, markdown };
+      if (renderTimer) clearTimeout(renderTimer);
+
+      const elapsedSec = ((performance.now() - startTime) / 1000).toFixed(1);
+      state.currentLookup = { type: 'drug', query: displayLabel, filters, markdown, sources, elapsedSec, usedWebSearch };
       setLookupView('result', state.currentLookup);
     } catch (err) {
-      setLookupView('error', { message: err.message });
+      if (renderTimer) clearTimeout(renderTimer);
+      if (err?.name === 'AbortError') {
+        if (latestText) {
+          state.currentLookup = { type: 'drug', query: displayLabel, filters, markdown: latestText };
+          setLookupView('result', state.currentLookup);
+          showToast('Đã dừng tra cứu.', 'info');
+        } else {
+          setLookupView('empty');
+          showToast('Đã hủy tra cứu.', 'info');
+        }
+      } else {
+        setLookupView('error', { message: err.message });
+      }
     } finally {
       btn.disabled = false;
+      stopRequestTimer('lookup');
+      state.activeControllers.lookup = null;
     }
   }
 
   async function handleDiseaseLookup(e) {
     e.preventDefault();
     const query = $('disease-query').value.trim();
-    if (!query) return;
+    const images = [...state.attachedImages.disease];
+    if (!query && !images.length) {
+      showToast('Vui lòng nhập tên bệnh lý hoặc dán/chụp ảnh phiếu kết quả!', 'warning');
+      $('disease-query').focus();
+      return;
+    }
+
+    abortActiveRequest('lookup');
+    const controller = new AbortController();
+    state.activeControllers.lookup = controller;
+    const startTime = startRequestTimer('lookup');
+    const useSearch = isLiveGuidelinesEnabled();
 
     const btn = $('btn-submit-disease');
     btn.disabled = true;
 
-    setLookupView('loading', { title: `Đang tra cứu phác đồ chuẩn cho "${query}"...` });
+    const displayLabel = query || `Ảnh phiếu chẩn đoán (${images.length} ảnh)`;
+    setLookupView('loading', {
+      title: useSearch
+        ? `Đang cập nhật phác đồ mới nhất cho "${displayLabel}"...`
+        : `Đang tra cứu phác đồ cho "${displayLabel}"...`
+    });
     if (window.innerWidth < 1024) {
       $('lookup-result-wrapper').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
+    const userPrompt = query
+      ? `Tóm tắt tiêu chuẩn chẩn đoán và phác đồ điều trị cập nhật mới nhất cho bệnh lý: "${query}"${images.length ? ` (kèm ${images.length} ảnh đính kèm)` : ''}.`
+      : `Hãy đọc ${images.length} ảnh phiếu chẩn đoán/xét nghiệm đính kèm và trình bày tiêu chuẩn chẩn đoán + phác đồ điều trị cập nhật mới nhất.`;
+
+    const resultEl = $('lookup-result-content');
+    let renderTimer = null;
+    let latestText = '';
+    const scheduleRender = (text) => {
+      latestText = text;
+      if (!renderTimer) {
+        renderTimer = setTimeout(() => {
+          renderClinicalMarkdown(resultEl, latestText);
+          renderTimer = null;
+        }, 75);
+      }
+    };
+
     try {
-      const markdown = await callGeminiAPI({
-        systemPrompt: PROMPT_DISEASE,
-        userPrompt: `Tóm tắt tiêu chuẩn chẩn đoán và phác đồ điều trị cập nhật cho bệnh lý: "${query}".`
+      const { text: markdown, sources, usedWebSearch } = await callGeminiAPI({
+        systemPrompt: buildDiseaseSystemPrompt(images.length),
+        userPrompt,
+        images,
+        maxOutputTokens: 2400,
+        useSearch,
+        signal: controller.signal,
+        onChunk: scheduleRender
       });
-      state.currentLookup = { type: 'disease', query, filters: null, markdown };
+      if (renderTimer) clearTimeout(renderTimer);
+
+      const elapsedSec = ((performance.now() - startTime) / 1000).toFixed(1);
+      state.currentLookup = { type: 'disease', query: displayLabel, filters: null, markdown, sources, elapsedSec, usedWebSearch };
       setLookupView('result', state.currentLookup);
     } catch (err) {
-      setLookupView('error', { message: err.message });
+      if (renderTimer) clearTimeout(renderTimer);
+      if (err?.name === 'AbortError') {
+        if (latestText) {
+          state.currentLookup = { type: 'disease', query: displayLabel, filters: null, markdown: latestText };
+          setLookupView('result', state.currentLookup);
+          showToast('Đã dừng tra cứu.', 'info');
+        } else {
+          setLookupView('empty');
+          showToast('Đã hủy tra cứu.', 'info');
+        }
+      } else {
+        setLookupView('error', { message: err.message });
+      }
     } finally {
       btn.disabled = false;
+      stopRequestTimer('lookup');
+      state.activeControllers.lookup = null;
     }
   }
 
@@ -1913,6 +2583,7 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
     $('btn-save-settings').addEventListener('click', async () => {
       const key = cleanApiKey($('input-api-key').value);
       const selectedModel = $('select-gemini-model').value || 'auto';
+      const selectedSpeed = $('select-speed-mode')?.value || 'fast';
       if (!key) {
         showSettingsStatus('Vui lòng dán chuỗi Gemini API Key vào ô phía trên trước khi lưu.', true);
         return;
@@ -1920,6 +2591,7 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
       $('input-api-key').value = key;
       localStorage.setItem(STORAGE.API_KEY, key);
       localStorage.setItem(STORAGE.MODEL, selectedModel);
+      localStorage.setItem(STORAGE.SPEED_MODE, selectedSpeed);
       localStorage.removeItem(STORAGE.RESOLVED_MODEL);
       updateApiStatusIndicator();
 
@@ -2030,6 +2702,7 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
       btn.addEventListener('click', () => {
         const d = DEMO_CASES[btn.dataset.demo];
         if (!d) return;
+        clearAttachedImages('consult');
         $('pt-age').value = d.age;
         $('pt-gender').value = d.gender;
         $('pt-weight').value = d.weight;
@@ -2048,11 +2721,32 @@ Trình bày rõ ràng, súc tích bằng Markdown theo các mục sau:
 
     $('btn-clear-case').addEventListener('click', () => {
       $('consult-form').reset();
+      clearAttachedImages('consult');
       updateModeIndicator();
       state.currentCase = null;
       setConsultView('empty');
       showToast('Đã xóa trắng biểu mẫu ca bệnh.', 'info');
     });
+
+    // Live guidelines toggle + Abort buttons + Image paste/upload/camera
+    const liveToggle = $('toggle-live-guidelines');
+    if (liveToggle) {
+      const savedLive = localStorage.getItem(STORAGE.LIVE_GUIDELINES);
+      liveToggle.checked = savedLive === null ? true : savedLive === 'true';
+      liveToggle.addEventListener('change', () => {
+        localStorage.setItem(STORAGE.LIVE_GUIDELINES, liveToggle.checked ? 'true' : 'false');
+        showToast(
+          liveToggle.checked
+            ? '🌐 Đã bật tự động cập nhật tiến bộ Y Dược & Phác đồ mới nhất.'
+            : '⚡ Đã tắt quét web trực tuyến — chế độ trả lời siêu tốc 2–4 giây.',
+          'info'
+        );
+      });
+    }
+
+    $('btn-abort-consult')?.addEventListener('click', () => abortActiveRequest('consult'));
+    $('btn-abort-lookup')?.addEventListener('click', () => abortActiveRequest('lookup'));
+    initImageControls();
 
     $('consult-form').addEventListener('submit', handleConsultSubmit);
     $('btn-update-diagnosis').addEventListener('click', handleModeBFollowup);
