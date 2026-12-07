@@ -58,42 +58,42 @@
   <header class="no-print sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <!-- Top Row -->
-      <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+      <div class="flex flex-wrap items-center justify-between gap-2.5 py-2">
         <!-- Brand -->
-        <div class="flex items-center gap-3 min-w-0">
-          <div class="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-[#0F4C81] to-[#0D9488] flex items-center justify-center shadow-sm shrink-0" aria-hidden="true">
-            <svg class="w-7 h-7 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-[#0F4C81] to-[#0D9488] flex items-center justify-center shadow-sm shrink-0" aria-hidden="true">
+            <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 5v14M5 12h14"/>
               <path d="M3 19h4l2-4 3 6 2-4 2 2h5" stroke="#99F6E4" stroke-width="1.8"/>
             </svg>
           </div>
           <div class="min-w-0">
-            <h1 class="text-lg sm:text-xl font-bold text-[#0F4C81] leading-tight truncate">
+            <h1 class="text-base sm:text-lg lg:text-xl font-bold text-[#0F4C81] leading-tight truncate">
               Trợ Lý Lâm Sàng &amp; Dược Lý Y Khoa <span class="text-[#0D9488]">(CDSS)</span>
             </h1>
-            <p class="text-xs sm:text-sm text-slate-500 truncate">
+            <p class="text-xs text-slate-500 truncate hidden sm:block">
               Hỗ trợ biện luận chẩn đoán, phác đồ điều trị &amp; tính toán y khoa
             </p>
           </div>
         </div>
 
         <!-- Header Actions -->
-        <div class="flex items-center gap-2 sm:gap-2.5 ml-auto">
+        <div class="flex items-center gap-2 ml-auto shrink-0">
           <!-- Font Size Controls -->
-          <div class="hidden sm:flex items-center bg-slate-100 rounded-lg p-1 border border-slate-200" title="Điều chỉnh cỡ chữ">
-            <button id="btn-font-dec" type="button" class="px-2.5 py-1 text-sm font-semibold text-slate-700 hover:bg-white hover:text-[#0F4C81] rounded-md transition" aria-label="Giảm cỡ chữ">A-</button>
-            <button id="btn-font-reset" type="button" class="px-2 py-1 text-xs font-medium text-slate-500 hover:bg-white rounded-md transition" aria-label="Cỡ chữ mặc định">100%</button>
-            <button id="btn-font-inc" type="button" class="px-2.5 py-1 text-sm font-bold text-slate-700 hover:bg-white hover:text-[#0F4C81] rounded-md transition" aria-label="Tăng cỡ chữ">A+</button>
+          <div class="hidden md:flex items-center bg-slate-100 rounded-lg p-0.5 border border-slate-200" title="Điều chỉnh cỡ chữ">
+            <button id="btn-font-dec" type="button" class="px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-white hover:text-[#0F4C81] rounded-md transition" aria-label="Giảm cỡ chữ">A-</button>
+            <button id="btn-font-reset" type="button" class="px-1.5 py-1 text-xs font-medium text-slate-500 hover:bg-white rounded-md transition" aria-label="Cỡ chữ mặc định">100%</button>
+            <button id="btn-font-inc" type="button" class="px-2 py-1 text-xs font-bold text-slate-700 hover:bg-white hover:text-[#0F4C81] rounded-md transition" aria-label="Tăng cỡ chữ">A+</button>
           </div>
 
           <!-- PWA Install Button (luôn hiển thị khi chưa cài ra màn hình chính) -->
-          <button id="btn-install-pwa" type="button" class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#0D9488]/10 text-[#0F766E] hover:bg-[#0D9488] hover:text-white font-semibold text-sm border border-[#0D9488]/35 transition">
+          <button id="btn-install-pwa" type="button" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-[#0D9488]/10 text-[#0F766E] hover:bg-[#0D9488] hover:text-white font-semibold text-xs sm:text-sm border border-[#0D9488]/35 transition whitespace-nowrap">
             <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             <span>Cài App</span>
           </button>
 
           <!-- API Key Settings Button -->
-          <button id="btn-open-settings" type="button" class="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl bg-[#0F4C81] hover:bg-[#0A365C] text-white font-semibold text-sm sm:text-base shadow-sm transition focus:outline-none focus:ring-2 focus:ring-[#0F4C81] focus:ring-offset-2">
+          <button id="btn-open-settings" type="button" class="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-xl bg-[#0F4C81] hover:bg-[#0A365C] text-white font-semibold text-xs sm:text-sm shadow-sm transition whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#0F4C81] focus:ring-offset-2">
             <span id="api-status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-amber-400/30 shrink-0"></span>
             <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>
@@ -104,9 +104,9 @@
       </div>
 
       <!-- Main 3-Tab Navigation -->
-      <nav class="grid grid-cols-3 gap-1.5 sm:gap-3 pb-3 pt-1" role="tablist" aria-label="Chức năng chính">
+      <nav class="grid grid-cols-3 gap-1.5 sm:gap-3 pb-2.5 pt-0.5" role="tablist" aria-label="Chức năng chính">
         <button id="tab-btn-consult" data-tab="consult" role="tab" aria-selected="true" type="button"
-          class="tab-nav-btn active flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-2 sm:px-4 py-2.5 sm:py-3 rounded-xl font-semibold text-xs sm:text-base transition border text-center leading-tight">
+          class="tab-nav-btn active flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-2 sm:px-4 py-2 sm:py-2.5 rounded-xl font-semibold text-xs sm:text-sm lg:text-base transition border text-center leading-tight">
           <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/>
             <path d="M8 15v1a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6v-4"/>
@@ -117,7 +117,7 @@
         </button>
 
         <button id="tab-btn-lookup" data-tab="lookup" role="tab" aria-selected="false" type="button"
-          class="tab-nav-btn flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-2 sm:px-4 py-2.5 sm:py-3 rounded-xl font-semibold text-xs sm:text-base transition border text-center leading-tight">
+          class="tab-nav-btn flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-2 sm:px-4 py-2 sm:py-2.5 rounded-xl font-semibold text-xs sm:text-sm lg:text-base transition border text-center leading-tight">
           <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M10.5 20.5L19 12a4.95 4.95 0 1 0-7-7L3.5 13.5a4.95 4.95 0 1 0 7 7Z"/>
             <line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/>
@@ -127,7 +127,7 @@
         </button>
 
         <button id="tab-btn-calc" data-tab="calc" role="tab" aria-selected="false" type="button"
-          class="tab-nav-btn flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-2 sm:px-4 py-2.5 sm:py-3 rounded-xl font-semibold text-xs sm:text-base transition border text-center leading-tight">
+          class="tab-nav-btn flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-2 sm:px-4 py-2 sm:py-2.5 rounded-xl font-semibold text-xs sm:text-sm lg:text-base transition border text-center leading-tight">
           <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="4" y="2" width="16" height="20" rx="2"/>
             <line x1="8" y1="6" x2="16" y2="6"/>
@@ -144,17 +144,19 @@
           <span class="hidden sm:inline">Tính toán Lâm sàng</span>
         </button>
       </nav>
-
-      <!-- Live Medical Updates Toggle Bar -->
-      <div class="pb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm border-t border-slate-100 pt-2">
-        <label class="inline-flex items-center gap-2 cursor-pointer select-none text-slate-700 font-semibold" title="Tự động đối chiếu tiến bộ y dược và tiêu chuẩn chẩn đoán mới nhất từ Bộ Y tế VN, WHO, ESC, ADA, GOLD, KDIGO...">
-          <input id="toggle-live-guidelines" type="checkbox" checked class="w-4 h-4 accent-[#0D9488] cursor-pointer" />
-          <span>🌐 Tự động cập nhật tiến bộ Y Dược &amp; Tiêu chuẩn mới (VN &amp; Quốc tế)</span>
-        </label>
-        <span class="text-xs text-slate-500 hidden md:inline">⚡ Phản hồi trực tiếp từng dòng (Streaming) • Hỗ trợ dán ảnh <kbd class="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded text-[11px]">Ctrl+V</kbd></span>
-      </div>
     </div>
   </header>
+
+  <!-- ==================== LIVE MEDICAL UPDATES BAR (NON-STICKY) ==================== -->
+  <div class="no-print bg-white/80 border-b border-slate-200/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+      <label class="inline-flex items-center gap-2 cursor-pointer select-none text-slate-700 font-semibold" title="Tự động đối chiếu tiến bộ y dược và tiêu chuẩn chẩn đoán mới nhất từ Bộ Y tế VN, WHO, ESC, ADA, GOLD, KDIGO...">
+        <input id="toggle-live-guidelines" type="checkbox" checked class="w-4 h-4 accent-[#0D9488] cursor-pointer shrink-0" />
+        <span>🌐 Tự động cập nhật tiến bộ Y Dược &amp; Tiêu chuẩn mới (VN &amp; Quốc tế)</span>
+      </label>
+      <span class="text-xs text-slate-500 hidden lg:inline">⚡ Phản hồi trực tiếp từng dòng • Hỗ trợ dán ảnh <kbd class="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded text-[11px]">Ctrl+V</kbd></span>
+    </div>
+  </div>
 
   <!-- ==================== MOBILE INSTALL BANNER ==================== -->
   <div id="mobile-install-banner" class="no-print hidden bg-gradient-to-r from-[#0F4C81] to-[#0D9488] text-white px-4 py-2.5 shadow-sm">
@@ -222,14 +224,14 @@
             <!-- Group 1: Hành chính & Cơ địa -->
             <div class="bg-slate-50/80 border border-slate-200/80 rounded-xl p-4 space-y-3.5">
               <h3 class="text-sm font-bold text-slate-700 uppercase tracking-wide">1. Hành chính &amp; Cơ địa</h3>
-              <div class="grid grid-cols-3 gap-3">
+              <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-3">
                 <div>
-                  <label for="pt-age" class="block text-sm font-semibold text-slate-700 mb-1">Tuổi</label>
+                  <label for="pt-age" class="block text-sm font-semibold text-slate-700 mb-1 whitespace-nowrap">Tuổi</label>
                   <input id="pt-age" type="number" min="0" max="130" placeholder="VD: 68"
                     class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/20 outline-none transition" />
                 </div>
                 <div>
-                  <label for="pt-gender" class="block text-sm font-semibold text-slate-700 mb-1">Giới tính</label>
+                  <label for="pt-gender" class="block text-sm font-semibold text-slate-700 mb-1 whitespace-nowrap">Giới tính</label>
                   <select id="pt-gender"
                     class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/20 outline-none transition">
                     <option value="">Chưa rõ</option>
@@ -237,8 +239,8 @@
                     <option value="Nữ">Nữ</option>
                   </select>
                 </div>
-                <div>
-                  <label for="pt-weight" class="block text-sm font-semibold text-slate-700 mb-1">Cân nặng (kg)</label>
+                <div class="sm:col-span-1 lg:col-span-2 xl:col-span-1">
+                  <label for="pt-weight" class="block text-sm font-semibold text-slate-700 mb-1 whitespace-nowrap">Cân nặng (kg)</label>
                   <input id="pt-weight" type="number" min="1" max="300" step="0.5" placeholder="VD: 65"
                     class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/20 outline-none transition" />
                 </div>
@@ -326,7 +328,7 @@
         </div>
 
         <!-- RIGHT COLUMN: Clinical Reasoning & Protocol Result -->
-        <div id="case-result-wrapper" class="lg:col-span-7 bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-7 min-h-[540px] flex flex-col">
+        <div id="case-result-wrapper" class="scroll-mt-36 lg:col-span-7 bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-7 min-h-[420px] flex flex-col">
           <!-- Print-only Header -->
           <div class="print-only-header hidden">
             <div class="flex justify-between items-start border-b-2 border-[#0F4C81] pb-3 mb-4">
@@ -364,7 +366,7 @@
           </div>
 
           <!-- Empty State -->
-          <div id="consult-empty-state" class="no-print flex-1 flex flex-col items-center justify-center text-center py-10 px-4">
+          <div id="consult-empty-state" class="no-print flex-1 flex flex-col items-center justify-start text-center py-6 px-4">
             <div class="w-16 h-16 rounded-2xl bg-[#EBF4FA] text-[#0F4C81] flex items-center justify-center mb-4">
               <svg class="w-9 h-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
@@ -606,7 +608,7 @@
         </div>
 
         <!-- RIGHT COLUMN: Lookup Result -->
-        <div id="lookup-result-wrapper" class="lg:col-span-7 bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-7 min-h-[480px] flex flex-col">
+        <div id="lookup-result-wrapper" class="scroll-mt-36 lg:col-span-7 bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-7 min-h-[420px] flex flex-col">
           <!-- Toolbar -->
           <div id="lookup-result-toolbar" class="no-print hidden flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-slate-200">
             <span id="lookup-badge" class="px-3 py-1 rounded-full text-xs sm:text-sm font-bold bg-[#EBF4FA] text-[#0F4C81]"></span>
@@ -627,7 +629,7 @@
           </div>
 
           <!-- Empty State -->
-          <div id="lookup-empty-state" class="no-print flex-1 flex flex-col items-center justify-center text-center py-12 px-4">
+          <div id="lookup-empty-state" class="no-print flex-1 flex flex-col items-center justify-start text-center py-6 px-4">
             <div class="w-16 h-16 rounded-2xl bg-teal-50 text-[#0D9488] flex items-center justify-center mb-4">
               <svg class="w-9 h-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
             </div>

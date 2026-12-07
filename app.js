@@ -569,6 +569,13 @@
     }
 
     container.classList.remove('hidden');
+    const quickRunLabel =
+      target === 'drug'
+        ? '🔍 Tra cứu thuốc từ ảnh này ngay'
+        : target === 'disease'
+          ? '🩺 Tra cứu bệnh từ ảnh này ngay'
+          : '✨ Phân tích & Hội chẩn ảnh này ngay';
+
     container.innerHTML =
       list
         .map(
@@ -580,11 +587,16 @@
         </div>`
         )
         .join('') +
-      (list.length > 1
-        ? `<div class="col-span-full text-right">
-            <button type="button" data-clear-imgs="${target}" class="text-xs text-red-600 hover:underline font-semibold cursor-pointer">Xóa tất cả ảnh (${list.length})</button>
-          </div>`
-        : '');
+      `<div class="col-span-full flex flex-wrap items-center justify-between gap-2 pt-1.5">
+        <button type="button" data-quick-submit="${target}" class="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#0F4C81] to-[#0D9488] hover:opacity-95 text-white text-sm font-bold shadow-sm cursor-pointer transition">
+          ${quickRunLabel}
+        </button>
+        ${
+          list.length > 1
+            ? `<button type="button" data-clear-imgs="${target}" class="text-xs text-red-600 hover:bg-red-50 px-2.5 py-2 rounded-lg font-semibold cursor-pointer">Xóa tất cả (${list.length})</button>`
+            : ''
+        }
+      </div>`;
 
     container.querySelectorAll('[data-remove-img]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -594,6 +606,23 @@
         if (target === 'consult') updateModeIndicator();
       });
     });
+
+    const quickBtn = container.querySelector('[data-quick-submit]');
+    if (quickBtn) {
+      quickBtn.addEventListener('click', () => {
+        const formId =
+          target === 'drug'
+            ? 'drug-lookup-form'
+            : target === 'disease'
+              ? 'disease-lookup-form'
+              : 'consult-form';
+        const formEl = $(formId);
+        if (formEl) {
+          if (typeof formEl.requestSubmit === 'function') formEl.requestSubmit();
+          else formEl.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+        }
+      });
+    }
 
     const clearBtn = container.querySelector('[data-clear-imgs]');
     if (clearBtn) {
@@ -788,8 +817,31 @@
     let useStreaming = true;
     let response = null;
 
-    // Tự động hạ cấp an toàn nếu model không hỗ trợ Google Search, thinkingConfig hoặc SSE streaming
-    for (let attempt = 0; attempt < 4; attempt++) {
+    // Helper: gắn AbortController cục bộ có timeout bảo vệ (tránh treo mãi SSE trên máy tính Windows có proxy/antivirus)
+    const createAttemptController = (timeoutMs) => {
+      const localCtrl = new AbortController();
+      let timedOut = false;
+      const onParentAbort = () => localCtrl.abort();
+      if (signal) {
+        if (signal.aborted) localCtrl.abort();
+        else signal.addEventListener('abort', onParentAbort, { once: true });
+      }
+      const timerId = setTimeout(() => {
+        timedOut = true;
+        localCtrl.abort();
+      }, timeoutMs);
+      return {
+        signal: localCtrl.signal,
+        isTimedOut: () => timedOut,
+        cleanup: () => {
+          clearTimeout(timerId);
+          if (signal) signal.removeEventListener('abort', onParentAbort);
+        }
+      };
+    };
+
+    // Tự động hạ cấp an toàn nếu model không hỗ trợ thinkingConfig, Google Search hoặc SSE streaming
+    for (let attempt = 0; attempt < 5; attempt++) {
       const endpoint = useStreaming
         ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`
         : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -803,21 +855,35 @@
         payload.tools = [{ googleSearch: {} }];
       }
 
+      const fetchGuard = createAttemptController(useStreaming ? 20000 : 45000);
       try {
         response = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
-          signal
+          signal: fetchGuard.signal
         });
       } catch (fetchErr) {
-        if (fetchErr?.name === 'AbortError') throw fetchErr;
+        const wasTimeout = fetchGuard.isTimedOut();
+        fetchGuard.cleanup();
+        if (signal?.aborted) throw fetchErr;
+        if (wasTimeout && useStreaming) {
+          // Proxy/Firewall trên Windows đôi khi giữ kết nối SSE — tự động chuyển sang JSON tiêu chuẩn
+          useStreaming = false;
+          continue;
+        }
+        if (wasTimeout) {
+          const err = new Error('Kết nối tới Google Gemini quá thời gian chờ. Vui lòng thử tắt mục "Tự động cập nhật tiến bộ Y Dược" hoặc thử lại.');
+          err.isNetwork = true;
+          throw err;
+        }
         const err = new Error(
           'Không thể kết nối tới máy chủ Google Gemini. Vui lòng kiểm tra lại kết nối Internet, tường lửa hoặc thử lại sau vài giây.'
         );
         err.isNetwork = true;
         throw err;
       }
+      fetchGuard.cleanup();
 
       if (response.ok) break;
 
@@ -836,13 +902,13 @@
         throw err;
       }
 
-      // Thử tắt Google Search -> tắt thinkingConfig -> chuyển sang non-streaming trước khi báo lỗi model
-      if (response.status === 400 && enableSearch) {
-        enableSearch = false;
-        continue;
-      }
+      // Thử tắt thinkingConfig TRƯỚC -> rồi mới tắt Google Search -> rồi chuyển non-streaming
       if (response.status === 400 && enableThinking) {
         enableThinking = false;
+        continue;
+      }
+      if (response.status === 400 && enableSearch) {
+        enableSearch = false;
         continue;
       }
       if ((response.status === 400 || response.status === 405) && useStreaming) {
@@ -1406,6 +1472,18 @@ ${imgRule}
     $('print-patient-summary').innerHTML = summaryItems.join('<br>');
   }
 
+  function scrollToResultPanel(wrapperId) {
+    const el = $(wrapperId);
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const headerHeight = document.querySelector('header')?.offsetHeight || 110;
+    // Luôn cuộn mượt lên đầu khung kết quả nếu đang bị che phía trên hoặc nằm dưới vùng nhìn thấy (cả PC lẫn điện thoại)
+    if (rect.top < headerHeight + 8 || rect.top > window.innerHeight - 160) {
+      const targetTop = Math.max(0, window.scrollY + rect.top - headerHeight - 14);
+      window.scrollTo({ top: targetTop, behavior: 'smooth' });
+    }
+  }
+
   function setConsultView(view, payload = {}) {
     $('consult-empty-state').classList.add('hidden');
     $('consult-loading-state').classList.add('hidden');
@@ -1485,9 +1563,7 @@ ${imgRule}
           : 'Đang biện luận chẩn đoán & lập phác đồ...'
     });
 
-    if (window.innerWidth < 1024) {
-      $('case-result-wrapper').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    scrollToResultPanel('case-result-wrapper');
 
     const summary = buildPatientSummaryText(patient);
     const imgLine = images.length
@@ -1701,7 +1777,14 @@ ${imgRule}
 
   function renderHistoryDrawer() {
     const container = $('history-list-container');
+    const clearAllBtn = $('btn-clear-all-history');
     const history = loadHistory();
+
+    if (clearAllBtn) {
+      clearAllBtn.disabled = history.length === 0;
+      clearAllBtn.classList.toggle('opacity-40', history.length === 0);
+      clearAllBtn.classList.toggle('cursor-not-allowed', history.length === 0);
+    }
 
     if (!history.length) {
       container.innerHTML = `
@@ -1886,9 +1969,7 @@ ${imgRule}
         ? `Đang tra cứu & cập nhật dược lý mới cho "${displayLabel}"...`
         : `Đang tra cứu siêu tốc cho "${displayLabel}"...`
     });
-    if (window.innerWidth < 1024) {
-      $('lookup-result-wrapper').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    scrollToResultPanel('lookup-result-wrapper');
 
     const activeNames = [
       filters.elderly ? 'Người cao tuổi (>65t)' : '',
@@ -1978,9 +2059,7 @@ ${imgRule}
         ? `Đang cập nhật phác đồ mới nhất cho "${displayLabel}"...`
         : `Đang tra cứu phác đồ cho "${displayLabel}"...`
     });
-    if (window.innerWidth < 1024) {
-      $('lookup-result-wrapper').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    scrollToResultPanel('lookup-result-wrapper');
 
     const userPrompt = query
       ? `Tóm tắt tiêu chuẩn chẩn đoán và phác đồ điều trị cập nhật mới nhất cho bệnh lý: "${query}"${images.length ? ` (kèm ${images.length} ảnh đính kèm)` : ''}.`
@@ -2609,6 +2688,9 @@ ${imgRule}
 
   function initPWA() {
     const env = detectDeviceEnv();
+    if (env.isIOS) {
+      document.body.classList.add('is-ios-device');
+    }
 
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
       navigator.serviceWorker.register('./sw.js').catch(() => {

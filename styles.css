@@ -327,7 +327,11 @@ input, select, textarea {
   pointer-events: none;
 }
 
-/* Ô chạm giữ để Dán (Paste) ảnh mượt trên iPhone Safari & PWA */
+/* Ô chạm giữ để Dán (Paste) ảnh mượt trên iPhone Safari & PWA (ẩn trên PC/Windows cho gọn màn hình) */
+body:not(.is-ios-device) .ios-paste-box {
+  display: none;
+}
+
 .ios-paste-box {
   min-height: 36px;
   padding: 0.45rem 0.75rem;
