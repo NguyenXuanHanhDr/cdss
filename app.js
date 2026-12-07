@@ -827,7 +827,8 @@
 
     let enableSearch = Boolean(useSearch);
     let thinkingMode = 'minimal'; // 'minimal' -> 'low' -> 'off'
-    let useStreaming = true;
+    // Nếu mạng/proxy của thiết bị từng giữ kết nối SSE chậm, tự ưu tiên JSON trực tiếp để không mất thêm 7-14s chờ SSE
+    let useStreaming = sessionStorage.getItem('cdss_prefer_json') !== '1';
     let response = null;
 
     const createAttemptController = (timeoutMs) => {
@@ -853,8 +854,8 @@
     };
 
     const hasImages = images.length > 0;
-    const streamHeaderTimeoutMs = hasImages || enableSearch ? 18000 : 14000;
-    const jsonTimeoutMs = hasImages || enableSearch ? 26000 : 20000;
+    const streamHeaderTimeoutMs = hasImages || enableSearch ? 9500 : 6500;
+    const jsonTimeoutMs = hasImages || enableSearch ? 30000 : 25000;
 
     // Tự động hạ cấp an toàn: thinkingLevel ('minimal' -> 'low' -> 'off') -> Google Search -> non-streaming JSON
     for (let attempt = 0; attempt < 6; attempt++) {
@@ -885,7 +886,12 @@
         if (signal?.aborted) throw fetchErr;
         if (wasTimeout && useStreaming) {
           useStreaming = false;
-          if (onStatus) onStatus(`Đang chuyển sang chế độ nhận nhanh hơn cho ${model}...`);
+          try {
+            sessionStorage.setItem('cdss_prefer_json', '1');
+          } catch {
+            // ignore
+          }
+          if (onStatus) onStatus(`Đang chuyển sang chế độ nhận nhanh trực tiếp cho ${model}...`);
           continue;
         }
         if (wasTimeout) {
@@ -1198,11 +1204,17 @@
 
   // ==================== MARKDOWN RENDERING & MEDICAL POST-PROCESSING ====================
   function renderClinicalMarkdown(targetEl, markdownText, options = {}) {
+    const cleanedMarkdown = String(markdownText || '')
+      .replace(/\$\\rightarrow\$/g, '→')
+      .replace(/\$\\leftrightarrow\$/g, '↔')
+      .replace(/\$\\geq\$/g, '≥')
+      .replace(/\$\\leq\$/g, '≤')
+      .replace(/\\rightarrow/g, '→');
     let rawHtml = '';
     if (window.marked && typeof window.marked.parse === 'function') {
-      rawHtml = window.marked.parse(markdownText, { gfm: true, breaks: true });
+      rawHtml = window.marked.parse(cleanedMarkdown, { gfm: true, breaks: true });
     } else {
-      rawHtml = '<p>' + escapeHtml(markdownText).replace(/\n\n/g, '</p><p>').replace(/\n/g, '<br>') + '</p>';
+      rawHtml = '<p>' + escapeHtml(cleanedMarkdown).replace(/\n\n/g, '</p><p>').replace(/\n/g, '<br>') + '</p>';
     }
 
     const safeHtml =
