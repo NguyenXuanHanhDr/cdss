@@ -34,6 +34,19 @@ input, select, textarea {
   line-height: 1.5;
 }
 
+/* ==================== NETWORK STATUS BADGE (v2.0) ==================== */
+.network-badge.online {
+  background-color: #ECFDF5;
+  color: #065F46;
+  border-color: #A7F3D0;
+}
+
+.network-badge.offline {
+  background-color: #FEF3C7;
+  color: #92400E;
+  border-color: #FCD34D;
+}
+
 /* ==================== NAVIGATION TABS ==================== */
 .tab-nav-btn {
   background-color: #F1F5F9;

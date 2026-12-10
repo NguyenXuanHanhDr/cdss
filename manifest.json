@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Trợ Lý Lâm Sàng & Dược Lý Y Khoa (CDSS)",
+  "name": "Trợ Lý Lâm Sàng & Dược Lý Y Khoa (CDSS) v2.0",
   "short_name": "Trợ Lý CDSS",
-  "description": "Hệ thống Hỗ trợ Quyết định Lâm sàng đa chuyên khoa, tra cứu Dược thư và công cụ tính toán y khoa (eGFR, BMI, Liều thuốc, CURB-65, CHA2DS2-VASc, Child-Pugh, Wells).",
+  "description": "Hệ thống Hỗ trợ Quyết định Lâm sàng đa chuyên khoa tối ưu 4G/5G & Gemini miễn phí, tra cứu Dược thư và 8 công cụ/thang điểm tính toán y khoa Offline.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -19,6 +19,15 @@
   };
 
   const DEFAULT_MODEL = 'auto';
+  const FREE_FALLBACK_CHAIN = [
+    'gemini-flash-lite-latest',
+    'gemini-flash-latest',
+    'gemini-2.5-flash',
+    'gemini-2.0-flash',
+    'gemini-1.5-flash'
+  ];
+  const REQUEST_TIMEOUT_MS = 45000;
+  const MAX_NETWORK_RETRIES = 2;
   const MAX_HISTORY_ITEMS = 50;
   const MAX_IMAGES = { consult: 4, drug: 3, disease: 3 };
 
@@ -125,9 +134,119 @@
       .replace(/"/g, '&quot;');
   }
 
-  // ==================== SETTINGS & API KEY MANAGEMENT ====================
+  // ==================== SETTINGS & API KEY MANAGEMENT (v2.0) ====================
   function cleanApiKey(raw) {
     return String(raw || '').replace(/\s+/g, '').trim();
+  }
+
+  function validateApiKeyFormat(key) {
+    if (!key) {
+      return 'Vui lòng dán chuỗi Gemini API Key vào ô phía trên.';
+    }
+    if (!key.startsWith('AIza')) {
+      return 'Định dạng API Key chưa đúng: khóa Gemini chuẩn từ Google AI Studio luôn bắt đầu bằng chữ "AIza...". Hãy kiểm tra lại xem bạn có sao chép nhầm đoạn chữ khác không.';
+    }
+    if (key.length < 30) {
+      return 'API Key bị thiếu ký tự (quá ngắn). Vui lòng quay lại Google AI Studio nhấn nút Copy để sao chép đầy đủ toàn bộ khóa.';
+    }
+    return null;
+  }
+
+  function sleepMs(ms, signal) {
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(new DOMException('Aborted', 'AbortError'));
+        return;
+      }
+      const id = setTimeout(resolve, ms);
+      if (signal) {
+        signal.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(id);
+            reject(new DOMException('Aborted', 'AbortError'));
+          },
+          { once: true }
+        );
+      }
+    });
+  }
+
+  // Fetch tối ưu mạng di động 4G/5G: AbortController 45s + Tự động thử lại tối đa 2 lần khi rớt sóng chớp nhoáng
+  async function fetchWithMobileRetry(url, fetchOptions, { timeoutMs = REQUEST_TIMEOUT_MS, maxRetries = MAX_NETWORK_RETRIES, signal = null, onRetry = null } = {}) {
+    let lastError = null;
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      const localCtrl = new AbortController();
+      let timedOut = false;
+      const onParentAbort = () => localCtrl.abort();
+      if (signal) {
+        if (signal.aborted) localCtrl.abort();
+        else signal.addEventListener('abort', onParentAbort, { once: true });
+      }
+      const timerId = setTimeout(() => {
+        timedOut = true;
+        localCtrl.abort();
+      }, timeoutMs);
+
+      try {
+        const res = await fetch(url, { ...fetchOptions, signal: localCtrl.signal });
+        clearTimeout(timerId);
+        if (signal) signal.removeEventListener('abort', onParentAbort);
+        return res;
+      } catch (err) {
+        clearTimeout(timerId);
+        if (signal) signal.removeEventListener('abort', onParentAbort);
+
+        if (signal?.aborted) throw err;
+
+        if (timedOut) {
+          const tErr = new Error(`Hết thời gian chờ phản hồi (${Math.round(timeoutMs / 1000)} giây) trên đường truyền hiện tại.`);
+          tErr.isTimeout = true;
+          tErr.status = 504;
+          lastError = tErr;
+        } else {
+          const nErr = new Error(
+            'Mạng 4G/5G hoặc Wi-Fi tạm gián đoạn không kết nối được tới máy chủ Google Gemini. Vui lòng kiểm tra sóng mạng và thử lại.'
+          );
+          nErr.isNetwork = true;
+          lastError = nErr;
+        }
+
+        // Chỉ auto-retry trên lỗi rớt mạng chớp nhoáng (không retry thêm nếu đã hết 45s timeout)
+        if (!timedOut && attempt < maxRetries) {
+          if (onRetry) onRetry(attempt + 1, maxRetries);
+          await sleepMs(850 * (attempt + 1), signal);
+          continue;
+        }
+        throw lastError;
+      }
+    }
+    throw lastError;
+  }
+
+  function updateNetworkStatusBadge(showNotify = false) {
+    const badge = $('network-status-badge');
+    const textEl = $('network-status-text');
+    const online = navigator.onLine;
+    if (badge && textEl) {
+      if (online) {
+        badge.classList.remove('offline');
+        badge.classList.add('online');
+        textEl.textContent = '✓ Sẵn sàng (Wi-Fi / 4G-5G)';
+      } else {
+        badge.classList.remove('online');
+        badge.classList.add('offline');
+        textEl.textContent = '📡 Đang Offline (Dùng được Tab 3)';
+      }
+    }
+    if (showNotify) {
+      showToast(
+        online
+          ? '✓ Đã kết nối lại mạng (Wi-Fi / 4G-5G) — sẵn sàng sử dụng AI!'
+          : '📡 Đang mất mạng — Tab 3 (Tính toán & Thang điểm Lâm sàng) vẫn hoạt động 100% Offline!',
+        online ? 'success' : 'warning'
+      );
+    }
   }
 
   function getApiKey() {
@@ -176,7 +295,7 @@
     const options = [
       {
         id: 'auto',
-        label: '✨ Tự động chọn mô hình Gemini tương thích tốt nhất (Khuyên dùng)'
+        label: '✨ Tự động chọn Model miễn phí tốt nhất (Auto-Fallback)'
       }
     ];
 
@@ -189,8 +308,11 @@
       });
     } else {
       options.push(
+        { id: 'gemini-flash-lite-latest', label: 'gemini-flash-lite-latest (Siêu tốc, hạn mức cao)' },
         { id: 'gemini-flash-latest', label: 'gemini-flash-latest (Bản Flash mới nhất)' },
-        { id: 'gemini-pro-latest', label: 'gemini-pro-latest (Bản Pro chuyên sâu)' }
+        { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash (Dự phòng)' },
+        { id: 'gemini-2.0-flash', label: 'gemini-2.0-flash (Dự phòng)' },
+        { id: 'gemini-1.5-flash', label: 'gemini-1.5-flash (Dự phòng)' }
       );
     }
 
@@ -303,9 +425,9 @@
     const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}&pageSize=100`;
     let response;
     try {
-      response = await fetch(url, { method: 'GET' });
+      response = await fetchWithMobileRetry(url, { method: 'GET' }, { timeoutMs: 25000, maxRetries: MAX_NETWORK_RETRIES });
     } catch {
-      throw new Error('Không thể kết nối tới máy chủ Google Gemini để tải danh sách mô hình. Vui lòng kiểm tra Internet.');
+      throw new Error('Không thể kết nối tới máy chủ Google Gemini để tải danh sách mô hình. Vui lòng kiểm tra sóng 4G/5G hoặc Wi-Fi.');
     }
 
     let data = null;
@@ -839,33 +961,11 @@
     let useStreaming = true;
     let response = null;
 
-    const createAttemptController = (timeoutMs) => {
-      const localCtrl = new AbortController();
-      let timedOut = false;
-      const onParentAbort = () => localCtrl.abort();
-      if (signal) {
-        if (signal.aborted) localCtrl.abort();
-        else signal.addEventListener('abort', onParentAbort, { once: true });
-      }
-      const timerId = setTimeout(() => {
-        timedOut = true;
-        localCtrl.abort();
-      }, timeoutMs);
-      return {
-        signal: localCtrl.signal,
-        isTimedOut: () => timedOut,
-        cleanup: () => {
-          clearTimeout(timerId);
-          if (signal) signal.removeEventListener('abort', onParentAbort);
-        }
-      };
-    };
-
     const hasImages = images.length > 0;
-    const streamHeaderTimeoutMs = hasImages || enableSearch ? 22000 : 18000;
-    const jsonTimeoutMs = hasImages || enableSearch ? 32000 : 26000;
+    const streamHeaderTimeoutMs = hasImages || enableSearch ? 28000 : 22000;
+    const jsonTimeoutMs = REQUEST_TIMEOUT_MS;
 
-    // Tự động hạ cấp an toàn: thinkingLevel ('minimal' -> 'low' -> 'off') -> Google Search -> non-streaming JSON
+    // Tự động hạ cấp an toàn: thinkingLevel -> Google Search -> non-streaming JSON + Auto-Retry 2 lần khi rớt sóng 4G/5G
     for (let attempt = 0; attempt < 5; attempt++) {
       const endpoint = useStreaming
         ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`
@@ -880,32 +980,33 @@
         payload.tools = [{ googleSearch: {} }];
       }
 
-      const fetchGuard = createAttemptController(useStreaming ? streamHeaderTimeoutMs : jsonTimeoutMs);
       try {
-        response = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          signal: fetchGuard.signal
-        });
+        response = await fetchWithMobileRetry(
+          endpoint,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          },
+          {
+            timeoutMs: useStreaming ? streamHeaderTimeoutMs : jsonTimeoutMs,
+            maxRetries: MAX_NETWORK_RETRIES,
+            signal,
+            onRetry: (retryNum, maxR) => {
+              if (onStatus) onStatus(`Sóng 4G/5G chập chờn — đang tự động thử lại lần ${retryNum}/${maxR}...`);
+            }
+          }
+        );
       } catch (fetchErr) {
-        const wasTimeout = fetchGuard.isTimedOut();
-        fetchGuard.cleanup();
         if (signal?.aborted) throw fetchErr;
-        if (wasTimeout) {
-          // Không gọi lặp lại cùng 1 model đang bị chậm (tránh tốn >60s & đốt hạn mức 429) — chuyển ngay sang model nhanh hơn
-          const err = new Error(`Mô hình "${model}" phản hồi quá chậm (quá ${Math.round((useStreaming ? streamHeaderTimeoutMs : jsonTimeoutMs) / 1000)} giây).`);
+        if (fetchErr.isTimeout) {
+          const err = new Error(`Mô hình "${model}" phản hồi quá chậm trên đường truyền hiện tại.`);
           err.isTimeout = true;
           err.status = 504;
           throw err;
         }
-        const err = new Error(
-          'Không thể kết nối tới máy chủ Google Gemini. Vui lòng kiểm tra lại kết nối Internet, tường lửa hoặc thử lại sau vài giây.'
-        );
-        err.isNetwork = true;
-        throw err;
+        throw fetchErr;
       }
-      fetchGuard.cleanup();
 
       if (response.ok) break;
 
@@ -1120,22 +1221,19 @@
       if (lastWorking && !isLegacyRetiredModel(lastWorking)) addCandidate(lastWorking);
     }
 
-    // Re-rank cached models using latest ranking (prioritizing gemini-flash-latest & flash-lite, keeping legacy as ultimate last resort if 3.x hits 429)
+    // Re-rank cached models using latest ranking + luôn đính kèm chuỗi dự phòng miễn phí (Auto-Fallback)
     const cachedModels = [...getCachedDiscoveredModels()].sort(
       (a, b) => rankGeminiModel(b.id) - rankGeminiModel(a.id)
     );
-    cachedModels.slice(0, 10).forEach((m) => addCandidate(m.id));
+    cachedModels.slice(0, 8).forEach((m) => addCandidate(m.id));
+    FREE_FALLBACK_CHAIN.forEach((m) => addCandidate(m));
 
     let discoveredList = null;
     if (rawCandidates.length === 0) {
       discoveredList = await fetchAvailableGeminiModels(apiKey);
-      if (discoveredList.length === 0) {
-        throw new Error(
-          'API Key hợp lệ nhưng không tìm thấy mô hình Gemini tạo văn bản nào khả dụng trên tài khoản này. Vui lòng kiểm tra cấu hình Google AI Studio.'
-        );
-      }
       populateModelDropdown(discoveredList, requestedModel);
-      discoveredList.slice(0, 10).forEach((m) => addCandidate(m.id));
+      discoveredList.slice(0, 8).forEach((m) => addCandidate(m.id));
+      FREE_FALLBACK_CHAIN.forEach((m) => addCandidate(m));
     }
 
     // Ưu tiên các model KHÔNG đang bị cooldown (429/503/chậm) lên trước
@@ -1219,7 +1317,18 @@
       .replace(/\$\\leftrightarrow\$/g, '↔')
       .replace(/\$\\geq\$/g, '≥')
       .replace(/\$\\leq\$/g, '≤')
-      .replace(/\\rightarrow/g, '→');
+      .replace(/\\rightarrow/g, '→')
+      .replace(/\$([A-Za-z0-9\s+\-^_{}()]+)\$/g, (_, expr) =>
+        expr
+          .replace(/\^\+/g, '⁺')
+          .replace(/\^-/g, '⁻')
+          .replace(/\^\{2\+\}/g, '²⁺')
+          .replace(/\^\{2-\}/g, '²⁻')
+          .replace(/\^2\+/g, '²⁺')
+          .replace(/\^2-/g, '²⁻')
+          .replace(/_2/g, '₂')
+          .replace(/_3/g, '₃')
+      );
     let rawHtml = '';
     if (window.marked && typeof window.marked.parse === 'function') {
       rawHtml = window.marked.parse(cleanedMarkdown, { gfm: true, breaks: true });
@@ -2790,6 +2899,23 @@ ${imgRule}
       document.body.classList.add('is-ios-device');
     }
 
+    // Cảnh báo hổ phách nổi bật trên cùng nếu mở trong trình duyệt phụ của Zalo / Messenger / Facebook
+    const inAppBanner = $('inapp-browser-banner');
+    if (env.isInAppBrowser && inAppBanner) {
+      inAppBanner.classList.remove('hidden');
+    }
+    $('btn-copy-inapp-url')?.addEventListener('click', () => {
+      const shareUrl = location.protocol === 'file:'
+        ? 'https://nguyenxuanhanhdr.github.io/cdss/'
+        : location.href.split('#')[0];
+      copyTextToClipboard(shareUrl, 'Đã sao chép đường link! Hãy mở Chrome hoặc Safari rồi dán vào thanh địa chỉ.');
+    });
+
+    // Theo dõi trạng thái mạng Wi-Fi / 4G-5G / Offline theo thời gian thực
+    updateNetworkStatusBadge(false);
+    window.addEventListener('online', () => updateNetworkStatusBadge(true));
+    window.addEventListener('offline', () => updateNetworkStatusBadge(true));
+
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
       navigator.serviceWorker.register('./sw.js').catch(() => {
         // Silent fallback when opened via file:// protocol
@@ -2886,47 +3012,63 @@ ${imgRule}
       const key = cleanApiKey($('input-api-key').value);
       const selectedModel = $('select-gemini-model').value || 'auto';
       const selectedSpeed = $('select-speed-mode')?.value || 'fast';
-      if (!key) {
-        showSettingsStatus('Vui lòng dán chuỗi Gemini API Key vào ô phía trên trước khi lưu.', true);
+      $('input-api-key').value = key;
+
+      const formatErr = validateApiKeyFormat(key);
+      if (formatErr) {
+        showSettingsStatus(`❌ ${formatErr}`, true);
         return;
       }
-      $('input-api-key').value = key;
-      localStorage.setItem(STORAGE.API_KEY, key);
-      localStorage.setItem(STORAGE.MODEL, selectedModel);
-      localStorage.setItem(STORAGE.SPEED_MODE, selectedSpeed);
-      localStorage.removeItem(STORAGE.RESOLVED_MODEL);
-      updateApiStatusIndicator();
 
       const btn = $('btn-save-settings');
       btn.disabled = true;
-      btn.textContent = 'Đang đồng bộ Model...';
+      btn.textContent = 'Đang kiểm tra kết nối...';
 
-      if (navigator.onLine) {
-        try {
-          const models = await fetchAvailableGeminiModels(key);
-          populateModelDropdown(models, selectedModel);
-          if (selectedModel === 'auto' && models[0]) {
-            localStorage.setItem(STORAGE.RESOLVED_MODEL, models[0].id);
-          }
-          updateApiStatusIndicator();
-          const activeName = selectedModel === 'auto' ? (models[0]?.id || 'Tự động') : selectedModel;
-          showSettingsStatus(
-            `✅ Đã lưu cấu hình thành công! Tìm thấy ${models.length} mô hình Gemini khả dụng (ưu tiên dùng: ${activeName}).`,
-            false
-          );
-          showToast(`Đã lưu API Key & tự động nhận diện ${models.length} mô hình Gemini!`, 'success');
-          setTimeout(closeSettingsModal, 900);
-        } catch (err) {
-          showSettingsStatus(`⚠️ Đã lưu Key nhưng chưa quét được danh sách Model: ${err.message}`, true);
-        } finally {
-          btn.disabled = false;
-          btn.textContent = 'Lưu cấu hình';
-        }
-      } else {
+      if (!navigator.onLine) {
+        localStorage.setItem(STORAGE.API_KEY, key);
+        localStorage.setItem(STORAGE.MODEL, selectedModel);
+        localStorage.setItem(STORAGE.SPEED_MODE, selectedSpeed);
+        updateApiStatusIndicator();
         btn.disabled = false;
-        btn.textContent = 'Lưu cấu hình';
-        showSettingsStatus('Đã lưu API Key (đang ngoại tuyến, sẽ tự chọn mô hình khi có mạng).', false);
-        setTimeout(closeSettingsModal, 750);
+        btn.textContent = '✅ Kiểm tra & Lưu cấu hình';
+        showSettingsStatus('📡 Đang Offline: đã lưu tạm API Key hợp lệ (định dạng AIza...), hệ thống sẽ tự đồng bộ model khi có sóng 4G/Wi-Fi.', false);
+        setTimeout(closeSettingsModal, 1000);
+        return;
+      }
+
+      showSettingsStatus('⏳ Đang xác thực API Key & gửi tín hiệu kiểm thử thực tế qua mạng hiện tại (Wi-Fi / 4G-5G)...', false);
+
+      try {
+        const models = await fetchAvailableGeminiModels(key);
+        populateModelDropdown(models, selectedModel);
+
+        // Gửi 1 gói tin kiểm thử thực tế qua mạng hiện tại (tự động xoay vòng Auto-Fallback) trước khi xác nhận lưu
+        await callGeminiAPI({
+          systemPrompt: 'Trả lời ngắn gọn đúng 2 từ: "San sang".',
+          userPrompt: 'Ping',
+          maxOutputTokens: 64,
+          useSearch: false,
+          overrideKey: key,
+          overrideModel: selectedModel
+        });
+
+        localStorage.setItem(STORAGE.API_KEY, key);
+        localStorage.setItem(STORAGE.MODEL, selectedModel);
+        localStorage.setItem(STORAGE.SPEED_MODE, selectedSpeed);
+        updateApiStatusIndicator();
+
+        const resolved = localStorage.getItem(STORAGE.RESOLVED_MODEL) || models[0]?.id || selectedModel;
+        showSettingsStatus(
+          `✅ Kiểm tra kết nối thành công và đã lưu cấu hình! Mô hình sẵn sàng: ${resolved} (${models.length} mô hình khả dụng).`,
+          false
+        );
+        showToast(`✅ Đã kiểm tra & lưu API Key thành công (${resolved})!`, 'success');
+        setTimeout(closeSettingsModal, 1000);
+      } catch (err) {
+        showSettingsStatus(`❌ Không thể xác thực API Key: ${err.message}`, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '✅ Kiểm tra & Lưu cấu hình';
       }
     });
 
@@ -2962,29 +3104,32 @@ ${imgRule}
     $('btn-test-api').addEventListener('click', async () => {
       const key = cleanApiKey($('input-api-key').value);
       const model = $('select-gemini-model').value || 'auto';
-      if (!key) {
-        showSettingsStatus('Vui lòng nhập API Key để kiểm tra kết nối.', true);
+      $('input-api-key').value = key;
+      const formatErr = validateApiKeyFormat(key);
+      if (formatErr) {
+        showSettingsStatus(`❌ ${formatErr}`, true);
         return;
       }
-      $('input-api-key').value = key;
       const btn = $('btn-test-api');
       btn.disabled = true;
       btn.textContent = 'Đang kiểm tra...';
-      showSettingsStatus('Đang quét mô hình tương thích và gửi tín hiệu kiểm tra tới Google Gemini...', false);
+      showSettingsStatus('⏳ Đang quét mô hình tương thích và gửi tín hiệu kiểm tra qua mạng hiện tại...', false);
       try {
         await callGeminiAPI({
-          systemPrompt: 'Trả lời ngắn gọn 1 câu xác nhận kết nối thành công bằng tiếng Việt.',
+          systemPrompt: 'Trả lời ngắn gọn 2 từ: "San sang".',
           userPrompt: 'Ping',
+          maxOutputTokens: 64,
+          useSearch: false,
           overrideKey: key,
           overrideModel: model
         });
         const resolved = localStorage.getItem(STORAGE.RESOLVED_MODEL) || model;
-        showSettingsStatus(`✅ Kết nối thành công với mô hình "${resolved}"! Bạn có thể nhấn "Lưu cấu hình".`, false);
+        showSettingsStatus(`✅ Kết nối thành công với mô hình "${resolved}"! Bạn có thể nhấn "Kiểm tra & Lưu cấu hình".`, false);
       } catch (err) {
         showSettingsStatus(`❌ ${err.message}`, true);
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Kiểm tra kết nối';
+        btn.textContent = 'Thử kết nối';
       }
     });
 
